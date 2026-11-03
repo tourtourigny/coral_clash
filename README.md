@@ -75,7 +75,12 @@ cargo clippy --all-targets -- -D warnings
 cargo build --target wasm32-unknown-unknown
 cargo run --release -p coral-rules --example playout -- 300   # random games, both layouts
 cargo run --release -p coral-rules --example balance -- 2000  # balance by size, start, handicap
+cargo run --release -p coral-rules --example skill -- 20      # mixed-skill line-ups, every seating
 ```
 
 `balance` plays random and greedy bots on 12, 13 and 14-wide boards with each start layout, with
 four equal bots, with one seat never playing, and with one seat skipping half its turns.
+
+`skill` plays line-ups of different bots (expert, greedy, random, and bots that skip half their
+turns) once per seating, 24 seatings per round, and reports each bot's average score, how often it
+reaches the maximum and its share of wins.

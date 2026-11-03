@@ -14,72 +14,17 @@
 
 use std::fmt::Write;
 
-use coral_rules::{Ending, GameState, Move, PLAYERS, PlayerId, Rules, RulesConfig, StartLayout};
+#[path = "bots/mod.rs"]
+mod bots;
 
-#[derive(Clone)]
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    fn below(&mut self, bound: usize) -> usize {
-        (self.next() % bound as u64) as usize
-    }
-
-    fn unit(&mut self) -> f64 {
-        (self.next() >> 11) as f64 / (1u64 << 53) as f64
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Bot {
-    Random,
-    /// Prefers big pieces, keeping its own growth cells open and closing opponents'.
-    Greedy,
-}
+use bots::{Bot, Rng, choose};
+use coral_rules::{Ending, Move, PLAYERS, PlayerId, Rules, RulesConfig, StartLayout};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Handicap {
     None,
     Absent,
     Half,
-}
-
-fn choose(rules: &Rules, state: &GameState, bot: Bot, rng: &mut Rng) -> Move {
-    let moves = rules.legal_moves(state);
-    if moves.is_empty() {
-        return Move::Pass;
-    }
-    match bot {
-        Bot::Random => Move::Place(moves[rng.below(moves.len())]),
-        Bot::Greedy => {
-            let me = state.current;
-            let mut best = moves[0];
-            let mut best_value = f64::MIN;
-            for &placement in &moves {
-                let after = rules.apply(state, Move::Place(placement)).expect("legal");
-                let size = rules.pieces[usize::from(placement.piece)].size as f64;
-                let mine = rules.growth_cells(&after, me).len() as f64;
-                let theirs: f64 = PlayerId::ALL
-                    .into_iter()
-                    .filter(|&p| p != me)
-                    .map(|p| rules.growth_cells(&after, p).len() as f64)
-                    .sum();
-                let value = 4.0 * size + mine - 0.5 * theirs + rng.unit() * 0.5;
-                if value > best_value {
-                    best_value = value;
-                    best = placement;
-                }
-            }
-            Move::Place(best)
-        }
-    }
 }
 
 struct GameResult {
