@@ -232,6 +232,36 @@ impl Rules {
         found
     }
 
+    /// The player's remaining pieces that still have at least one legal placement, by index into
+    /// [`Rules::pieces`]. Their total size is how many more points the player could still score
+    /// if nothing else changed.
+    pub fn placeable_pieces(&self, state: &GameState, player: PlayerId) -> Vec<usize> {
+        if state.is_over() {
+            return Vec::new();
+        }
+        let anchors = self.growth_cells(state, player);
+        (0..self.pieces.len())
+            .filter(|&piece| {
+                state.has_piece(player, piece)
+                    && self.pieces[piece].orientations.iter().enumerate().any(
+                        |(orientation, cells)| {
+                            anchors.iter().any(|anchor| {
+                                cells.iter().any(|&(dx, dy)| {
+                                    let placement = Placement {
+                                        piece: piece as u8,
+                                        orientation: orientation as u8,
+                                        x: anchor.x - dx,
+                                        y: anchor.y - dy,
+                                    };
+                                    self.check(state, player, placement).is_ok()
+                                })
+                            })
+                        },
+                    )
+            })
+            .collect()
+    }
+
     /// Calls `visit` with legal placements (possibly repeated) until it returns false. Only
     /// placements touching an anchor are tried: the start cell for a first piece, otherwise the
     /// empty cells diagonal to the player's coral.

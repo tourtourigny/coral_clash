@@ -33,7 +33,7 @@ Each bot will choose its own displayed name and coral colour.
 | --- | --- |
 | `crates/coral-rules` | Turn-based rules engine: board, pieces, legal moves, scores. No dependencies. |
 | `crates/coral-script` | Runs bots written in Python in the [Monty](https://github.com/pydantic/monty) sandbox. |
-| `bots/` | Example bots. `starter.py` is the template; `random.py` and `lookahead.py` are others. |
+| `bots/` | Example bots: `starter.py` (the template) and a ladder of five skill levels. |
 
 ## Plan
 
@@ -42,7 +42,7 @@ Each bot will choose its own displayed name and coral colour.
 2. **Python bots** (done): each bot is a Python file run in the Monty sandbox (as in the Aqua game). It
    sets `NAME` and `COLOR`, and `decide(state)` returns a move. Bots can call `board(state)`,
    `legal_moves(state)`, `scores(state)` and `apply(state, move)` to look ahead.
-3. **Example bots and a tournament runner** (tournament runner done): a ladder from random to look-ahead search.
+3. **Example bots and a tournament runner** (done): a ladder from random to look-ahead search.
 4. **View** (Bevy): the reef bed under water with coral pieces in each bot's colour, and on each
    side of the board that bot's name, score and remaining pieces. Step, play, pause and speed
    controls, and a final scoreboard.
@@ -74,6 +74,7 @@ def decide(state):
 | `scores(state)` | Each seat's score: the cells its coral covers. |
 | `apply(state, move)` | A new state with `move` (or `PASS`) played by the player whose turn it is. `state` is unchanged. |
 | `growth_cells(state, seat=None)` | Empty cells where that seat's coral can grow next. |
+| `placeable_pieces(state, seat=None)` | Names of that seat's remaining pieces that still fit somewhere. |
 
 | Value | Fields |
 | --- | --- |
@@ -94,8 +95,24 @@ later one gets its seat's default colour and a number after its name.
 Try bots against each other:
 
 ```bash
-cargo run --release -p coral-script --example game -- bots/starter.py bots/random.py bots/starter.py bots/random.py
+cargo run --release -p coral-script --example game -- bots/starter.py bots/level1_drifter.py bots/level5_strategist.py bots/level3_blocker.py
 ```
+
+## Example bots
+
+Five bots of increasing skill, each a short file to read and copy from. Each level beats three
+copies of the level below over every seating (a test checks this):
+
+| Bot | Plays | Average vs three of the level below |
+| --- | --- | --- |
+| `level1_drifter.py` | Any legal move. | |
+| `level2_brute.py` | Its biggest piece that fits, anywhere. | 24.8 vs 17.5 |
+| `level3_blocker.py` | Weighs cells covered, its own room to grow and the room it takes from others. | 23.2 vs 20.4 |
+| `level4_grower.py` | Biggest piece first, placed where it leaves the most room to grow. | 26.3 vs 22.4 |
+| `level5_strategist.py` | Grower that looks ahead: lets the next three players answer, then counts its room. | 25.5 vs 22.4 |
+
+Blocking ranks below growing: in a four-player game, cutting off one opponent also helps the other
+two. Looking ahead at how the others will answer is what lifts the Strategist above the Grower.
 
 ## Mini tournaments
 
@@ -107,7 +124,7 @@ each other in the ranking is shown instead, and failing that the closest game, l
 
 ```bash
 cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] \
-    bots/starter.py bots/random.py bots/lookahead.py bots/random.py
+    bots/level2_brute.py bots/level3_blocker.py bots/level4_grower.py bots/level5_strategist.py
 ```
 
 ```text

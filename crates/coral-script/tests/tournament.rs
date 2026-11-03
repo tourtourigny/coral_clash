@@ -4,7 +4,7 @@ use coral_script::{
 };
 
 const STARTER: &str = include_str!("../../../bots/starter.py");
-const RANDOM: &str = include_str!("../../../bots/random.py");
+const RANDOM: &str = include_str!("../../../bots/level1_drifter.py");
 
 /// Averages ranking entrants 0 > 1 > 2 > 3.
 const AVERAGES: [f64; PLAYERS] = [30.0, 25.0, 20.0, 15.0];

@@ -2,7 +2,7 @@
 //!
 //! A bot is a Python file that may set `NAME` and `COLOR` and must define `decide(state)`, which
 //! returns one of `legal_moves(state)` or `PASS`. The game functions (`board`, `legal_moves`,
-//! `scores`, `apply`, `growth_cells`) run in the Rust engine, so bots can look ahead cheaply:
+//! `scores`, `apply`, `growth_cells`, `placeable_pieces`) run in the Rust engine, so bots can look ahead cheaply:
 //! every state they create lives on the host for the duration of the decision.
 
 mod tournament;
@@ -41,12 +41,13 @@ except NameError:
 (__name, __color)
 ";
 const SCRIPT_NAME: &str = "bot.py";
-const HOST_FUNCTIONS: [&str; 6] = [
+const HOST_FUNCTIONS: [&str; 7] = [
     "_board",
     "_legal_moves",
     "_scores",
     "_apply",
     "_growth",
+    "_placeable",
     "_pieces",
 ];
 const MAX_NAME_CHARS: usize = 24;
@@ -425,6 +426,16 @@ impl<'a> Host<'a> {
             "_scores" => values::scores(rules, state).into(),
             "_legal_moves" => match seat {
                 Some(seat) => values::moves(rules, &rules.legal_moves_for(state, seat)).into(),
+                None => error(ExcType::ValueError, "seat must be 0, 1, 2 or 3"),
+            },
+            "_placeable" => match seat {
+                Some(seat) => MontyObject::list(
+                    rules
+                        .placeable_pieces(state, seat)
+                        .into_iter()
+                        .map(|i| MontyObject::string(rules.pieces[i].name.clone())),
+                )
+                .into(),
                 None => error(ExcType::ValueError, "seat must be 0, 1, 2 or 3"),
             },
             "_growth" => match seat {

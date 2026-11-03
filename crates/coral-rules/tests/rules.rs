@@ -374,3 +374,21 @@ fn a_game_replays_identically_from_its_moves() {
     }
     assert_eq!(replay, played);
 }
+
+#[test]
+fn placeable_pieces_are_exactly_the_pieces_with_a_legal_move() {
+    let rules = rules(StartLayout::Diagonal);
+    for seed in 0..6 {
+        random_game(&rules, seed, |state| {
+            for player in PlayerId::ALL {
+                let mut from_moves: Vec<usize> = rules
+                    .legal_moves_for(state, player)
+                    .iter()
+                    .map(|m| usize::from(m.piece))
+                    .collect();
+                from_moves.dedup();
+                assert_eq!(rules.placeable_pieces(state, player), from_moves);
+            }
+        });
+    }
+}

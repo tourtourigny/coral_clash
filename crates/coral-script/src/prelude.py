@@ -40,4 +40,9 @@ def growth_cells(state, seat=None):
     return _growth(state.id, _seat(state, seat))
 
 
+def placeable_pieces(state, seat=None):
+    """Names of `seat`'s remaining pieces that still fit somewhere on the reef."""
+    return _placeable(state.id, _seat(state, seat))
+
+
 PIECES = _pieces()

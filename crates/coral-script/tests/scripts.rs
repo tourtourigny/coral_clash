@@ -6,7 +6,7 @@ use coral_script::{
 };
 
 const STARTER: &str = include_str!("../../../bots/starter.py");
-const RANDOM: &str = include_str!("../../../bots/random.py");
+const RANDOM: &str = include_str!("../../../bots/level1_drifter.py");
 
 fn rules() -> Rules {
     Rules::new(RulesConfig::default())
