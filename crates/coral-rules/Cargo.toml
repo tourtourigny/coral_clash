@@ -1,0 +1,8 @@
+[package]
+name = "coral-rules"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Turn-based rules engine for Coral Clash"
+
+[dependencies]

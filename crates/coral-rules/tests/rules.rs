@@ -1,0 +1,329 @@
+use std::collections::BTreeSet;
+
+use coral_rules::{
+    Cell, Ending, GameState, Move, MoveError, PLAYERS, Placement, PlayerId, Rules, RulesConfig,
+    StartLayout, rotate_clockwise,
+};
+
+fn rules(layout: StartLayout) -> Rules {
+    Rules::new(RulesConfig::with_start(layout))
+}
+
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, bound: usize) -> usize {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) % bound as u64) as usize
+    }
+}
+
+/// Plays random legal moves, passing now and then, and calls `check` after every move.
+fn random_game(rules: &Rules, seed: u64, mut check: impl FnMut(&GameState)) -> GameState {
+    let mut rng = Rng(seed);
+    let mut state = rules.initial_state();
+    while !state.is_over() {
+        let moves = rules.legal_moves(&state);
+        let mv = if moves.is_empty() || rng.below(10) == 0 {
+            Move::Pass
+        } else {
+            Move::Place(moves[rng.below(moves.len())])
+        };
+        state = rules.apply(&state, mv).expect("legal moves apply");
+        check(&state);
+    }
+    state
+}
+
+/// The piece `name` laid so its first orientation's (0, 0) is at (x, y).
+fn place(rules: &Rules, name: &str, x: i8, y: i8) -> Placement {
+    Placement {
+        piece: rules.pieces.iter().position(|p| p.name == name).unwrap() as u8,
+        orientation: 0,
+        x,
+        y,
+    }
+}
+
+#[test]
+fn the_board_is_a_circle_twelve_cells_wide_that_looks_the_same_from_every_seat() {
+    for layout in [StartLayout::Center, StartLayout::Edge] {
+        let rules = rules(layout);
+        let board = &rules.board;
+        let cells: BTreeSet<Cell> = board.cells().collect();
+        assert_eq!(cells.len(), 112);
+        for y in [0i8, 11] {
+            assert_eq!(cells.iter().filter(|c| c.y == y).count(), 4, "row {y}");
+        }
+        assert_eq!(cells.iter().filter(|c| c.y == 5).count(), 12);
+        for &cell in &cells {
+            assert!(
+                board.contains(rotate_clockwise(cell, board.width)),
+                "{cell:?}"
+            );
+        }
+        for player in PlayerId::ALL {
+            let start = board.start_cells[player.index()];
+            assert!(board.contains(start), "{layout:?} {player:?}");
+            assert_eq!(
+                rotate_clockwise(start, board.width),
+                board.start_cells[player.next().index()]
+            );
+        }
+    }
+}
+
+#[test]
+fn edge_starts_sit_on_the_rim_and_centre_starts_near_the_middle() {
+    let edge = rules(StartLayout::Edge);
+    let north = edge.board.start_cells[0];
+    assert_eq!(north.y, 0, "on the top row");
+    assert!(!edge.board.contains(north.offset(0, -1)));
+
+    let centre = rules(StartLayout::Center);
+    for start in centre.board.start_cells {
+        let dx = f32::from(start.x) - 5.5;
+        let dy = f32::from(start.y) - 5.5;
+        assert!(
+            (dx * dx + dy * dy).sqrt() < 3.0,
+            "{start:?} is near the middle"
+        );
+    }
+}
+
+#[test]
+fn each_piece_has_its_distinct_rotations_and_mirror_images() {
+    let rules = rules(StartLayout::Center);
+    let counts: Vec<(&str, usize)> = rules
+        .pieces
+        .iter()
+        .map(|p| (p.name.as_str(), p.orientations.len()))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            ("polyp", 1),
+            ("bud", 2),
+            ("rod", 2),
+            ("elbow", 4),
+            ("staghorn", 2),
+            ("hook", 8),
+            ("fan", 4),
+            ("wave", 4),
+            ("boulder", 1),
+            ("plume", 8),
+            ("star", 1),
+        ]
+    );
+    assert_eq!(rules.pieces.iter().map(|p| p.size).sum::<usize>(), 39);
+}
+
+#[test]
+fn the_first_piece_must_cover_the_players_own_start_cell() {
+    let rules = rules(StartLayout::Edge);
+    let state = rules.initial_state();
+    let start = rules.board.start_cells[0];
+    let polyp = |cell: Cell| place(&rules, "polyp", cell.x, cell.y);
+
+    assert_eq!(
+        rules.check(&state, PlayerId(0), polyp(start.offset(1, 1))),
+        Err(MoveError::MustCoverStart)
+    );
+    assert_eq!(rules.check(&state, PlayerId(0), polyp(start)), Ok(()));
+    assert_eq!(
+        rules.check(&state, PlayerId(0), polyp(rules.board.start_cells[1])),
+        Err(MoveError::StartCellReserved),
+        "nobody may take another player's start cell"
+    );
+    assert_eq!(
+        rules.check(&state, PlayerId(0), polyp(start.offset(0, -1))),
+        Err(MoveError::OffBoard)
+    );
+}
+
+#[test]
+fn later_pieces_touch_own_coral_only_at_corners_but_may_touch_opponents_anywhere() {
+    let rules = rules(StartLayout::Center);
+    let north = rules.board.start_cells[0];
+    let mut state = rules.initial_state();
+    state = rules
+        .apply(
+            &state,
+            Move::Place(place(&rules, "polyp", north.x, north.y)),
+        )
+        .unwrap();
+    // Skip East, South and West so it is North's turn again.
+    for _ in 0..3 {
+        state = rules.apply(&state, Move::Pass).unwrap();
+    }
+
+    let bud = |dx: i8, dy: i8| place(&rules, "bud", north.x + dx, north.y + dy);
+    assert_eq!(
+        rules.check(&state, PlayerId(0), bud(1, 0)),
+        Err(MoveError::TouchesOwnEdge)
+    );
+    assert_eq!(
+        rules.check(&state, PlayerId(0), bud(-3, 2)),
+        Err(MoveError::NoCornerContact)
+    );
+    assert_eq!(rules.check(&state, PlayerId(0), bud(1, 1)), Ok(()));
+    let polyp_again = place(&rules, "polyp", north.x + 1, north.y + 1);
+    assert_eq!(
+        rules.check(&state, PlayerId(0), polyp_again),
+        Err(MoveError::PieceAlreadyPlaced)
+    );
+    let over_own = place(&rules, "rod", north.x, north.y);
+    assert_eq!(
+        rules.check(&state, PlayerId(0), over_own),
+        Err(MoveError::Occupied)
+    );
+
+    // East's first piece may sit right against North's coral.
+    let mut east_turn = state.clone();
+    east_turn.current = PlayerId(1);
+    let east = rules.board.start_cells[1];
+    assert_eq!(
+        rules.check(
+            &east_turn,
+            PlayerId(1),
+            place(&rules, "polyp", east.x, east.y)
+        ),
+        Ok(())
+    );
+}
+
+/// Every placement that passes `check`, found by trying every piece everywhere.
+fn brute_force_moves(rules: &Rules, state: &GameState, player: PlayerId) -> Vec<Placement> {
+    let mut moves = Vec::new();
+    let w = rules.board.width as i8;
+    for (piece, p) in rules.pieces.iter().enumerate() {
+        for orientation in 0..p.orientations.len() {
+            for y in -5..w + 5 {
+                for x in -5..w + 5 {
+                    let placement = Placement {
+                        piece: piece as u8,
+                        orientation: orientation as u8,
+                        x,
+                        y,
+                    };
+                    if rules.check(state, player, placement).is_ok() {
+                        moves.push(placement);
+                    }
+                }
+            }
+        }
+    }
+    moves.sort();
+    moves
+}
+
+#[test]
+fn legal_moves_lists_exactly_the_placements_the_rules_allow() {
+    for layout in [StartLayout::Center, StartLayout::Edge] {
+        let rules = rules(layout);
+        for seed in 0..6 {
+            random_game(&rules, seed, |state| {
+                if state.is_over() {
+                    return;
+                }
+                for player in PlayerId::ALL {
+                    assert_eq!(
+                        rules.legal_moves_for(state, player),
+                        brute_force_moves(&rules, state, player),
+                        "{layout:?} seed {seed} turn {} player {player:?}",
+                        state.turn
+                    );
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn moves_outside_the_legal_list_are_refused_and_leave_the_state_unchanged() {
+    let rules = rules(StartLayout::Center);
+    let state = rules.initial_state();
+    let legal = rules.legal_moves(&state);
+    let illegal = Placement {
+        piece: 0,
+        orientation: 0,
+        x: 0,
+        y: 0,
+    };
+    assert!(!legal.contains(&illegal));
+    assert!(rules.apply(&state, Move::Place(illegal)).is_err());
+    assert_eq!(state, rules.initial_state());
+
+    let after = rules.apply(&state, Move::Place(legal[0])).unwrap();
+    assert_eq!(
+        rules.apply(&after, Move::Place(legal[0])),
+        Err(MoveError::Occupied),
+        "the same cells are taken now"
+    );
+}
+
+#[test]
+fn three_full_rounds_without_a_placement_end_the_game() {
+    let rules = rules(StartLayout::Edge);
+    let mut state = rules.initial_state();
+    for _ in 0..PLAYERS * 3 - 1 {
+        state = rules.apply(&state, Move::Pass).unwrap();
+        assert!(!state.is_over());
+    }
+    // A placement resets the count.
+    let mv = rules.legal_moves(&state)[0];
+    state = rules.apply(&state, Move::Place(mv)).unwrap();
+    for _ in 0..PLAYERS * 3 - 1 {
+        state = rules.apply(&state, Move::Pass).unwrap();
+    }
+    assert!(!state.is_over());
+    state = rules.apply(&state, Move::Pass).unwrap();
+    assert_eq!(state.ending, Some(Ending::Stalled));
+    assert_eq!(rules.apply(&state, Move::Pass), Err(MoveError::GameOver));
+}
+
+#[test]
+fn every_game_ends_and_the_score_is_the_cells_each_player_covers() {
+    for layout in [StartLayout::Center, StartLayout::Edge] {
+        let rules = rules(layout);
+        for seed in 0..40 {
+            let end = random_game(&rules, seed, |state| {
+                for player in PlayerId::ALL {
+                    let placed: usize = (0..rules.pieces.len())
+                        .filter(|&i| !state.has_piece(player, i))
+                        .map(|i| rules.pieces[i].size)
+                        .sum();
+                    assert_eq!(rules.scores(state)[player.index()] as usize, placed);
+                }
+            });
+            match end.ending {
+                Some(Ending::NoMovesLeft) => {
+                    for player in PlayerId::ALL {
+                        assert!(rules.legal_moves_for(&end, player).is_empty());
+                    }
+                }
+                Some(Ending::Stalled) => {}
+                None => panic!("the game must have ended"),
+            }
+            assert!(
+                end.turn < 500,
+                "{layout:?} seed {seed} ran {} turns",
+                end.turn
+            );
+        }
+    }
+}
+
+#[test]
+fn a_game_replays_identically_from_its_moves() {
+    let rules = rules(StartLayout::Center);
+    let played = random_game(&rules, 3, |_| {});
+    let mut replay = rules.initial_state();
+    for &(_, mv) in &played.history {
+        replay = rules.apply(&replay, mv).unwrap();
+    }
+    assert_eq!(replay, played);
+}
