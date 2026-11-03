@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/coral-rules"]
+members = ["crates/coral-rules", "crates/coral-script"]
 resolver = "3"
 
 [workspace.package]

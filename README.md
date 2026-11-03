@@ -16,7 +16,8 @@ round reef bed; the player whose coral covers the most cells wins.
 - **End:** when no player can place a piece, or after three full rounds in which nobody placed one.
 - **Score:** the number of cells your coral covers at that moment.
 
-Three start layouts are available to compare: **centre** (four start cells around the middle,
+The standard game uses the 12-wide reef with **diagonal** starts, chosen after the balance
+experiments below. Three start layouts are available to compare: **centre** (four start cells around the middle,
 one towards each side), **edge** (one start cell on the rim at the middle of each side) and
 **diagonal** (one start cell on the rim on each diagonal). `RulesConfig::sized(width, layout)`
 builds other board sizes.
@@ -31,12 +32,14 @@ Each bot will choose its own displayed name and coral colour.
 | Path | What it is |
 | --- | --- |
 | `crates/coral-rules` | Turn-based rules engine: board, pieces, legal moves, scores. No dependencies. |
+| `crates/coral-script` | Runs bots written in Python in the [Monty](https://github.com/pydantic/monty) sandbox. |
+| `bots/` | Example bots. `starter.py` is the template. |
 
 ## Plan
 
 1. **Rules engine** (done): board and start layouts, pieces with all rotations and mirror images,
    move checking, legal move generation, turns and passing, both endings, scores for any state.
-2. **Python bots:** each bot is a Python file run in the Monty sandbox (as in the Aqua game). It
+2. **Python bots** (done): each bot is a Python file run in the Monty sandbox (as in the Aqua game). It
    sets `NAME` and `COLOR`, and `decide(state)` returns a move. Bots can call `board(state)`,
    `legal_moves(state)`, `scores(state)` and `apply(state, move)` to look ahead.
 3. **Example bots and a tournament runner:** a ladder from random to look-ahead search.
@@ -46,6 +49,53 @@ Each bot will choose its own displayed name and coral colour.
 5. **Browser app, teams and bot editor:** join codes, saved bot versions and a code editor, reusing
    the Aqua setup (Supabase free tier).
 6. **Hosting:** a static host or the Ryzome Arcade.
+
+## Writing a bot
+
+A bot is one Python file. It may set its displayed name and coral colour, and must define
+`decide(state)`, which returns one of `legal_moves(state)` or `PASS`:
+
+```python
+NAME = "Reef Raider"
+COLOR = "#ff7f50"
+
+def decide(state):
+    moves = legal_moves(state)
+    biggest = max([m.size for m in moves])
+    return [m for m in moves if m.size == biggest][0]
+```
+
+`decide` is only called when the bot has at least one legal move.
+
+| Function | Returns |
+| --- | --- |
+| `board(state)` | The reef as rows: `board(state)[y][x]` is a seat (0-3), `None` (empty) or `-1` (off the reef). |
+| `legal_moves(state, seat=None)` | Every legal `Move` for `seat`, by default the player whose turn it is. |
+| `scores(state)` | Each seat's score: the cells its coral covers. |
+| `apply(state, move)` | A new state with `move` (or `PASS`) played by the player whose turn it is. `state` is unchanged. |
+| `growth_cells(state, seat=None)` | Empty cells where that seat's coral can grow next. |
+
+| Value | Fields |
+| --- | --- |
+| `state` | `me` (your seat), `turn` (whose turn it is in this state), `turn_number`, `over`, `players`, `memory` |
+| `state.players[seat]` | `seat`, `name`, `color`, `score`, `remaining` (names of pieces not yet placed) |
+| `Move` | `piece` (name), `orientation`, `x`, `y`, `size`, `cells` (list of `(x, y)`) |
+| `PIECES` | Every piece by name: `name`, `size`, `orientations`, `cells` |
+
+`state.memory` is a dict the bot keeps from one turn to the next. The game functions run in the
+Rust engine, so looking ahead with `apply` is cheap: a bot that tries every move and counts its
+follow-up moves takes about 20 ms per turn. Each turn may use up to 1 second.
+
+Bots run sandboxed: no files, network or clock. `random` is seeded per game, so games replay
+exactly. A bot that raises an error or returns an illegal move passes that turn, and the error is
+reported with the line in its own code. When two seats would look the same (same bot twice), the
+later one gets its seat's default colour and a number after its name.
+
+Try bots against each other:
+
+```bash
+cargo run --release -p coral-script --example game -- bots/starter.py bots/random.py bots/starter.py bots/random.py
+```
 
 ## Using the engine
 

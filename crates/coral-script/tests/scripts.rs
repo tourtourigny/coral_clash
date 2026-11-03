@@ -1,0 +1,235 @@
+use std::time::Duration;
+
+use coral_rules::{Move, PLAYERS, PlayerId, Rules, RulesConfig};
+use coral_script::{
+    BotScript, Decision, SEAT_COLORS, ScriptErrorKind, ScriptLimits, Seat, play_game, seats_for,
+};
+
+const STARTER: &str = include_str!("../../../bots/starter.py");
+const RANDOM: &str = include_str!("../../../bots/random.py");
+
+fn rules() -> Rules {
+    Rules::new(RulesConfig::default())
+}
+
+fn bot(rules: &Rules, source: &str) -> BotScript {
+    BotScript::compile(rules, source, 1).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn plain_seats() -> [Seat; PLAYERS] {
+    PlayerId::ALL.map(|seat| Seat {
+        name: format!("Bot {}", seat.index() + 1),
+        color: SEAT_COLORS[seat.index()],
+    })
+}
+
+/// Asks `source` for the first move of the game, as North.
+fn first_decision(source: &str) -> Decision {
+    let rules = rules();
+    let mut script = bot(&rules, source);
+    script.decide(&rules, &rules.initial_state(), PlayerId(0), &plain_seats())
+}
+
+#[test]
+fn bots_choose_their_name_and_colour_or_get_the_seat_defaults() {
+    let rules = rules();
+    let named = bot(
+        &rules,
+        "NAME = 'Brain Coral'\nCOLOR = '#FF7F50'\ndef decide(state):\n    return PASS\n",
+    );
+    assert_eq!(named.info().name.as_deref(), Some("Brain Coral"));
+    assert_eq!(named.info().color, Some([255, 127, 80]));
+
+    let anonymous = bot(&rules, "def decide(state):\n    return PASS\n");
+    let seat = Seat::for_bot(anonymous.info(), PlayerId(2));
+    assert_eq!(seat.name, "Bot 3");
+    assert_eq!(seat.color, SEAT_COLORS[2]);
+
+    let long = bot(
+        &rules,
+        &format!(
+            "NAME = '{}'\ndef decide(state):\n    return PASS\n",
+            "x".repeat(40)
+        ),
+    );
+    assert_eq!(
+        long.info().name.as_ref().map(|n| n.chars().count()),
+        Some(24)
+    );
+
+    let bad = BotScript::compile(
+        &rules,
+        "COLOR = 'coral'\ndef decide(state):\n    return PASS\n",
+        1,
+    )
+    .expect_err("not a colour");
+    assert!(bad.message.contains("COLOR"), "{bad}");
+}
+
+#[test]
+fn identical_bots_in_two_seats_are_still_told_apart() {
+    let rules = rules();
+    let bots = [STARTER, STARTER, RANDOM, RANDOM].map(|source| bot(&rules, source));
+    let seats = seats_for(&bots);
+    let names: Vec<&str> = seats.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Starter Reef", "Starter Reef (2)", "Drifter", "Drifter (2)"]
+    );
+    for (i, a) in seats.iter().enumerate() {
+        for b in &seats[i + 1..] {
+            assert_ne!(a.color, b.color);
+        }
+    }
+}
+
+#[test]
+fn the_game_functions_match_the_engine() {
+    let rules = rules();
+    let state = rules.initial_state();
+    let expected_moves = rules.legal_moves(&state).len();
+    let east_moves = rules.legal_moves_for(&state, PlayerId(1)).len();
+    let decision = first_decision(
+        r#"
+def decide(state):
+    grid = board(state)
+    print(len(grid), len(grid[0]), grid[0][0], grid[5][5])
+    moves = legal_moves(state)
+    print(len(moves), len(legal_moves(state, 1)), moves[0].piece, moves[0].size)
+    print(scores(state), state.me, state.turn, state.turn_number, state.over)
+    print(len(growth_cells(state)), sorted(PIECES)[0], PIECES["star"].size)
+    print(state.players[2].name, len(state.players[0].remaining))
+    return PASS
+"#,
+    );
+    assert_eq!(decision.error, None);
+    assert_eq!(
+        decision.output,
+        format!(
+            "12 12 -1 None\n{expected_moves} {east_moves} polyp 1\n[0, 0, 0, 0] 0 0 0 False\n\
+             1 boulder 5\nBot 3 11\n"
+        )
+    );
+}
+
+#[test]
+fn apply_looks_ahead_without_changing_the_real_game() {
+    let decision = first_decision(
+        r#"
+def decide(state):
+    move = legal_moves(state)[-1]
+    after = apply(state, move)
+    print(after.turn, scores(after)[0] == move.size, scores(state)[0])
+    deeper = apply(after, PASS)
+    print(deeper.turn, deeper.turn_number, after.turn_number)
+    return move
+"#,
+    );
+    assert_eq!(decision.error, None);
+    let lines: Vec<&str> = decision.output.lines().collect();
+    assert_eq!(lines, ["1 True 0", "2 2 1"]);
+    assert!(matches!(decision.mv, Move::Place(_)));
+}
+
+#[test]
+fn a_returned_move_is_played_and_pass_passes() {
+    let rules = rules();
+    let state = rules.initial_state();
+    let expected = rules.legal_moves(&state)[3];
+    let decision = first_decision("def decide(state):\n    return legal_moves(state)[3]\n");
+    assert_eq!(decision.mv, Move::Place(expected));
+    assert_eq!(
+        first_decision("def decide(state):\n    return PASS\n").mv,
+        Move::Pass
+    );
+    assert_eq!(
+        first_decision("def decide(state):\n    pass\n").mv,
+        Move::Pass
+    );
+}
+
+#[test]
+fn bad_answers_and_errors_make_the_bot_pass_and_point_at_its_own_line() {
+    let wrong = first_decision("def decide(state):\n    return 42\n");
+    assert_eq!(wrong.mv, Move::Pass);
+    assert!(wrong.error.is_some());
+
+    let illegal =
+        first_decision("def decide(state):\n    m = legal_moves(state, 1)[0]\n    return m\n");
+    assert_eq!(illegal.mv, Move::Pass);
+    assert_eq!(illegal.error.unwrap().kind, ScriptErrorKind::InvalidMove);
+
+    let crash = first_decision(
+        "def decide(state):\n    moves = legal_moves(state)\n    return moves[999]\n",
+    );
+    let error = crash.error.expect("index error");
+    assert_eq!(error.kind, ScriptErrorKind::Runtime);
+    assert_eq!(error.line, Some(3));
+
+    let rules = rules();
+    let syntax = BotScript::compile(&rules, "def decide(state):\n    return (\n", 1).unwrap_err();
+    assert_eq!(syntax.kind, ScriptErrorKind::Syntax);
+    let missing = BotScript::compile(&rules, "NAME = 'x'\n", 1).unwrap_err();
+    assert_eq!(missing.kind, ScriptErrorKind::MissingDecide);
+}
+
+#[test]
+fn memory_is_kept_between_a_bots_turns() {
+    let rules = rules();
+    let mut script = bot(
+        &rules,
+        "def decide(state):\n    state.memory['turns'] = state.memory.get('turns', 0) + 1\n    \
+         print(state.memory['turns'])\n    return PASS\n",
+    );
+    let state = rules.initial_state();
+    let outputs: Vec<String> = (0..3)
+        .map(|_| {
+            script
+                .decide(&rules, &state, PlayerId(0), &plain_seats())
+                .output
+        })
+        .collect();
+    assert_eq!(outputs, ["1\n", "2\n", "3\n"]);
+}
+
+#[test]
+fn runaway_bots_are_stopped() {
+    let rules = rules();
+    let limits = ScriptLimits {
+        max_duration: Duration::from_millis(50),
+        ..ScriptLimits::default()
+    };
+    let mut spinner = BotScript::compile_with_limits(
+        &rules,
+        "def decide(state):\n    while True:\n        pass\n",
+        1,
+        limits,
+    )
+    .unwrap();
+    let decision = spinner.decide(&rules, &rules.initial_state(), PlayerId(0), &plain_seats());
+    assert_eq!(decision.mv, Move::Pass);
+    assert_eq!(decision.error.unwrap().kind, ScriptErrorKind::Runtime);
+}
+
+#[test]
+fn bots_play_whole_games_without_errors_and_replay_identically() {
+    let rules = rules();
+    let play = || {
+        let mut bots = [STARTER, RANDOM, STARTER, RANDOM].map(|source| bot(&rules, source));
+        play_game(&rules, &mut bots)
+    };
+    let (state, turns) = play();
+    let errors: Vec<_> = turns
+        .iter()
+        .filter_map(|t| t.decision.error.as_ref())
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(state.is_over());
+    let scores = rules.scores(&state);
+    assert!(scores[0] > scores[1] && scores[2] > scores[3], "{scores:?}");
+    assert_eq!(
+        play(),
+        (state, turns),
+        "same bots and seeds give the same game"
+    );
+}

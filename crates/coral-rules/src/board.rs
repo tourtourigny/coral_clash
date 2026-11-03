@@ -49,7 +49,7 @@ pub struct RulesConfig {
 
 impl Default for RulesConfig {
     fn default() -> Self {
-        Self::with_start(StartLayout::Center)
+        Self::with_start(StartLayout::Diagonal)
     }
 }
 
