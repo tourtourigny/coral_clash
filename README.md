@@ -33,7 +33,7 @@ Each bot will choose its own displayed name and coral colour.
 | --- | --- |
 | `crates/coral-rules` | Turn-based rules engine: board, pieces, legal moves, scores. No dependencies. |
 | `crates/coral-script` | Runs bots written in Python in the [Monty](https://github.com/pydantic/monty) sandbox. |
-| `bots/` | Example bots. `starter.py` is the template. |
+| `bots/` | Example bots. `starter.py` is the template; `random.py` and `lookahead.py` are others. |
 
 ## Plan
 
@@ -42,7 +42,7 @@ Each bot will choose its own displayed name and coral colour.
 2. **Python bots** (done): each bot is a Python file run in the Monty sandbox (as in the Aqua game). It
    sets `NAME` and `COLOR`, and `decide(state)` returns a move. Bots can call `board(state)`,
    `legal_moves(state)`, `scores(state)` and `apply(state, move)` to look ahead.
-3. **Example bots and a tournament runner:** a ladder from random to look-ahead search.
+3. **Example bots and a tournament runner** (tournament runner done): a ladder from random to look-ahead search.
 4. **View** (Bevy): the reef bed under water with coral pieces in each bot's colour, and on each
    side of the board that bot's name, score and remaining pieces. Step, play, pause and speed
    controls, and a final scoreboard.
@@ -96,6 +96,32 @@ Try bots against each other:
 ```bash
 cargo run --release -p coral-script --example game -- bots/starter.py bots/random.py bots/starter.py bots/random.py
 ```
+
+## Mini tournaments
+
+Four bots play every seating (24 games per round), so each bot plays the same number of games from
+every seat and next to every other bot. They are ranked by average score, and one game is picked
+that ended in exactly that order: the most typical one, with scores closest to the averages. When
+no game ended in that order, a game in the same order except for a tie between two bots next to
+each other in the ranking is shown instead, and failing that the closest game, labelled as such.
+
+```bash
+cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] \
+    bots/starter.py bots/random.py bots/lookahead.py bots/random.py
+```
+
+```text
+rank  bot                        average  best  worst   wins  avg place
+1     Lookahead                    28.00    35     21   12.0       1.58
+2     Starter Reef                 26.71    35     20   11.0       1.60
+3     Drifter                      17.92    25      9    1.0       3.17
+4     Drifter (2)                  15.54    23     10    0.0       3.65
+
+Example game: game 3 ended in exactly the same order as the averages.
+```
+
+The example game is printed with its reef and a command that replays it move by move. In code,
+`run_tournament` returns every game, the standings and the example game.
 
 ## Using the engine
 

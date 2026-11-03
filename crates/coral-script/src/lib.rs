@@ -5,17 +5,23 @@
 //! `scores`, `apply`, `growth_cells`) run in the Rust engine, so bots can look ahead cheaply:
 //! every state they create lives on the host for the duration of the decision.
 
+mod tournament;
 mod values;
 
 use std::fmt;
 use std::time::Duration;
 
 use coral_rules::{GameState, Move, PLAYERS, Placement, PlayerId, Rules};
+
 use monty::{MontyRun, RunProgress};
 use monty_types::{
     CallArgs, CompileOptions, DateTimeSource, ExcType, ExtFunctionResult, MontyException,
     MontyObject, NameLookupResult, ObjectRef, OsFunctionCall, OsPolicy, PrintWriter, RandomSeed,
     RandomStart, ResourceLimits, ResourceTracker, SleepMode,
+};
+pub use tournament::{
+    Agreement, Representative, Standing, Tournament, TournamentGame, pick_representative,
+    run_tournament, seatings,
 };
 
 const PRELUDE: &str = include_str!("prelude.py");
