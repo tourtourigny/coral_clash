@@ -1,0 +1,44 @@
+//! Bevy view of Coral Clash games: a reef under the sea, coral growing in each bot's colour, and
+//! a panel per player with their name, score and the pieces they still hold.
+
+mod camera;
+mod hud;
+mod replay;
+mod scene;
+
+use bevy::prelude::*;
+
+pub use camera::OrbitCamera;
+pub use replay::{Replay, SPEEDS, TournamentSummary};
+
+/// Shows the [`Replay`] resource, which must be inserted before the plugin runs.
+#[derive(Default)]
+pub struct CoralViewPlugin;
+
+impl Plugin for CoralViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(ClearColor(Color::srgb_u8(10, 52, 92)))
+            .insert_resource(GlobalAmbientLight {
+                color: Color::srgb(0.45, 0.7, 1.0),
+                brightness: 700.0,
+                ..default()
+            })
+            .init_resource::<scene::CoralMap>()
+            .init_resource::<hud::HudState>()
+            .add_systems(
+                Startup,
+                (scene::spawn_scene, camera::spawn_camera, hud::spawn_hud),
+            )
+            .add_systems(
+                Update,
+                (
+                    (replay::replay_controls, replay::advance_replay).chain(),
+                    camera::orbit_camera,
+                    scene::animate_decor,
+                    (hud::toggle_final, scene::sync_coral, hud::update_hud)
+                        .chain()
+                        .after(replay::advance_replay),
+                ),
+            );
+    }
+}

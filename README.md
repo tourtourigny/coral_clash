@@ -33,6 +33,8 @@ Each bot will choose its own displayed name and coral colour.
 | --- | --- |
 | `crates/coral-rules` | Turn-based rules engine: board, pieces, legal moves, scores. No dependencies. |
 | `crates/coral-script` | Runs bots written in Python in the [Monty](https://github.com/pydantic/monty) sandbox. |
+| `crates/coral-view` | Bevy view: the reef under the sea, coral in each bot's colour, a panel per player. |
+| `src/main.rs` | The viewer: plays a game or a mini tournament between four bots and shows it. |
 | `bots/` | Example bots: `starter.py` (the template) and a ladder of five skill levels. |
 
 ## Plan
@@ -43,7 +45,7 @@ Each bot will choose its own displayed name and coral colour.
    sets `NAME` and `COLOR`, and `decide(state)` returns a move. Bots can call `board(state)`,
    `legal_moves(state)`, `scores(state)` and `apply(state, move)` to look ahead.
 3. **Example bots and a tournament runner** (done): a ladder from random to look-ahead search.
-4. **View** (Bevy): the reef bed under water with coral pieces in each bot's colour, and on each
+4. **View** (Bevy, done): the reef bed under water with coral pieces in each bot's colour, and on each
    side of the board that bot's name, score and remaining pieces. Step, play, pause and speed
    controls, and a final scoreboard.
 5. **Browser app, teams and bot editor:** join codes, saved bot versions and a code editor, reusing
@@ -97,6 +99,24 @@ Try bots against each other:
 ```bash
 cargo run --release -p coral-script --example game -- bots/starter.py bots/level1_drifter.py bots/level5_strategist.py bots/level3_blocker.py
 ```
+
+## Watching games
+
+```bash
+cargo run --release -- [--seed N] [A.py B.py C.py D.py]          # one game
+cargo run --release -- --tournament [--rounds N] [A.py ...]        # a mini tournament's example game
+```
+
+Missing bots default to the Brute, Blocker, Grower and Strategist. The game is played first, then
+shown turn by turn: coral grows out of the reef in each bot's colour, and the last move glows. Each
+player's corner shows their name, score and the pieces they still hold, framed while it is their
+turn. At the end a ranking appears; in tournament mode it also shows the averages over every
+seating and how the example game compares.
+
+Controls: `Space` play/pause, `Left`/`Right` step, `Home`/`End`, `R` replay, `1`-`4` speed, `S`
+show/hide the ranking, drag to orbit, scroll to zoom, `T` top-down view, `V` default view.
+
+`--screenshot out.png [--turn N] [--top] [--delay SECONDS]` renders a still offscreen.
 
 ## Example bots
 

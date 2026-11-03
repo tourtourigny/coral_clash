@@ -1,0 +1,158 @@
+use bevy::prelude::*;
+use coral_rules::{GameState, Move, PLAYERS, PlayerId, Rules};
+use coral_script::{Seat, Standing, Turn};
+
+/// Turns shown per second at each speed key.
+pub const SPEEDS: [f32; 4] = [1.0, 2.0, 4.0, 8.0];
+
+/// A finished game shown turn by turn: every state is kept, so stepping back and forth is free.
+#[derive(Resource)]
+pub struct Replay {
+    pub rules: Rules,
+    pub seats: [Seat; PLAYERS],
+    pub turns: Vec<Turn>,
+    /// `states[i]` is the game after `i` turns; `states[0]` is the empty reef.
+    pub states: Vec<GameState>,
+    /// How many turns are shown.
+    pub cursor: usize,
+    pub playing: bool,
+    pub speed: f32,
+    timer: f32,
+    /// Set when the replay comes from a mini tournament.
+    pub tournament: Option<TournamentSummary>,
+}
+
+/// What a mini tournament adds to its example game.
+#[derive(Clone, Debug)]
+pub struct TournamentSummary {
+    pub games: usize,
+    pub game_number: usize,
+    pub standings: Vec<Standing>,
+    /// Names by entrant, matching [`Standing::entrant`].
+    pub names: [String; PLAYERS],
+    pub colors: [[u8; 3]; PLAYERS],
+    pub agreement: String,
+}
+
+impl Replay {
+    pub fn new(rules: Rules, seats: [Seat; PLAYERS], turns: Vec<Turn>) -> Self {
+        let mut states = vec![rules.initial_state()];
+        for turn in &turns {
+            let next = rules
+                .apply(states.last().expect("initial state"), turn.decision.mv)
+                .expect("recorded moves are legal");
+            states.push(next);
+        }
+        Self {
+            rules,
+            seats,
+            turns,
+            states,
+            cursor: 0,
+            playing: true,
+            speed: SPEEDS[1],
+            timer: 0.0,
+            tournament: None,
+        }
+    }
+
+    pub fn state(&self) -> &GameState {
+        &self.states[self.cursor]
+    }
+
+    pub fn last_turn(&self) -> Option<&Turn> {
+        self.cursor.checked_sub(1).map(|i| &self.turns[i])
+    }
+
+    pub fn at_end(&self) -> bool {
+        self.cursor == self.turns.len()
+    }
+
+    pub fn step(&mut self, forward: bool) {
+        if forward && !self.at_end() {
+            self.cursor += 1;
+        } else if !forward && self.cursor > 0 {
+            self.cursor -= 1;
+        }
+        self.timer = 0.0;
+    }
+
+    /// Jumps to the end of the game, or the start.
+    pub fn jump(&mut self, to_end: bool) {
+        self.cursor = if to_end { self.turns.len() } else { 0 };
+        self.timer = 0.0;
+    }
+
+    fn advance(&mut self, seconds: f32) {
+        if !self.playing {
+            return;
+        }
+        if self.at_end() {
+            self.playing = false;
+            return;
+        }
+        self.timer += seconds * self.speed;
+        while self.timer >= 1.0 && !self.at_end() {
+            self.timer -= 1.0;
+            self.cursor += 1;
+            // Passes go by quickly: only placements are worth watching.
+            while !self.at_end() && self.turns[self.cursor].decision.mv == Move::Pass {
+                self.cursor += 1;
+            }
+        }
+    }
+
+    pub fn scores(&self) -> [u32; PLAYERS] {
+        self.rules.scores(self.state())
+    }
+
+    /// Seats ordered by score, best first.
+    pub fn ranking(&self) -> Vec<PlayerId> {
+        let scores = self.scores();
+        let mut order = PlayerId::ALL.to_vec();
+        order.sort_by(|a, b| scores[b.index()].cmp(&scores[a.index()]));
+        order
+    }
+}
+
+pub fn advance_replay(time: Res<Time>, mut replay: ResMut<Replay>) {
+    replay.advance(time.delta_secs());
+}
+
+pub fn replay_controls(keys: Res<ButtonInput<KeyCode>>, mut replay: ResMut<Replay>) {
+    if keys.just_pressed(KeyCode::Space) {
+        if replay.at_end() {
+            replay.jump(false);
+        }
+        replay.playing = !replay.playing;
+    }
+    if keys.just_pressed(KeyCode::ArrowRight) {
+        replay.playing = false;
+        replay.step(true);
+    }
+    if keys.just_pressed(KeyCode::ArrowLeft) {
+        replay.playing = false;
+        replay.step(false);
+    }
+    if keys.just_pressed(KeyCode::Home) || keys.just_pressed(KeyCode::KeyR) {
+        replay.jump(false);
+        replay.playing = keys.just_pressed(KeyCode::KeyR);
+    }
+    if keys.just_pressed(KeyCode::End) {
+        replay.jump(true);
+        replay.playing = false;
+    }
+    for (key, speed) in [
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+    ]
+    .into_iter()
+    .zip(SPEEDS)
+    {
+        if keys.just_pressed(key) {
+            replay.speed = speed;
+        }
+    }
+}

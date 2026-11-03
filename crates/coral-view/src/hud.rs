@@ -1,0 +1,410 @@
+use bevy::prelude::*;
+use coral_rules::{Move, PlayerId};
+
+use crate::replay::Replay;
+use crate::scene::color_of;
+
+const MINI_CELL: f32 = 9.0;
+const PANEL: Color = Color::srgba(0.02, 0.09, 0.16, 0.78);
+
+/// The panel of one seat, in the corner where that seat starts.
+#[derive(Component)]
+pub struct SeatPanel(PlayerId);
+
+#[derive(Component)]
+pub struct TopBar;
+
+#[derive(Component)]
+pub struct OutputLine;
+
+#[derive(Component)]
+pub struct FinalBoard;
+
+#[derive(Resource)]
+pub struct HudState {
+    shown_cursor: Option<usize>,
+    /// The final board is open; `S` toggles it.
+    pub final_open: bool,
+}
+
+impl Default for HudState {
+    fn default() -> Self {
+        Self {
+            shown_cursor: None,
+            final_open: true,
+        }
+    }
+}
+
+fn text(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(value),
+        TextFont {
+            font_size: FontSize::Px(size),
+            ..default()
+        },
+        TextColor(color),
+    )
+}
+
+pub fn spawn_hud(mut commands: Commands) {
+    for seat in PlayerId::ALL {
+        let (top, left) = match seat.index() {
+            0 => (true, true),
+            1 => (true, false),
+            2 => (false, false),
+            _ => (false, true),
+        };
+        commands.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: if top { px(14) } else { Val::Auto },
+                bottom: if top { Val::Auto } else { px(14) },
+                left: if left { px(14) } else { Val::Auto },
+                right: if left { Val::Auto } else { px(14) },
+                width: px(250),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+                padding: UiRect::all(px(10)),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(8)),
+                ..default()
+            },
+            BackgroundColor(PANEL),
+            BorderColor::all(Color::NONE),
+            SeatPanel(seat),
+        ));
+    }
+
+    commands
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            top: px(14),
+            width: percent(100),
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_child((
+            Node {
+                padding: UiRect::axes(px(14), px(8)),
+                border_radius: BorderRadius::all(px(8)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(PANEL),
+            TopBar,
+        ));
+
+    commands
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            bottom: px(14),
+            width: percent(100),
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_child((
+            Node {
+                max_width: px(560),
+                padding: UiRect::axes(px(12), px(6)),
+                border_radius: BorderRadius::all(px(6)),
+                ..default()
+            },
+            BackgroundColor(PANEL),
+            Visibility::Hidden,
+            OutputLine,
+            children![text("", 13.0, Color::srgb(0.75, 0.85, 0.9))],
+        ));
+}
+
+pub fn toggle_final(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudState>) {
+    if keys.just_pressed(KeyCode::KeyS) {
+        hud.final_open = !hud.final_open;
+        hud.shown_cursor = None;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn update_hud(
+    mut commands: Commands,
+    replay: Res<Replay>,
+    mut hud: ResMut<HudState>,
+    mut panels: Query<(Entity, &SeatPanel, &mut BorderColor)>,
+    top: Query<Entity, With<TopBar>>,
+    mut output: Query<(&mut Visibility, &Children), With<OutputLine>>,
+    mut texts: Query<&mut Text>,
+    finals: Query<Entity, With<FinalBoard>>,
+) {
+    let state = replay.state();
+    for (_, panel, mut border) in &mut panels {
+        let active = !state.is_over() && state.current == panel.0 && !replay.at_end();
+        let color = color_of(replay.seats[panel.0.index()].color);
+        *border = BorderColor::all(if active { color } else { Color::NONE });
+    }
+    if let Ok(entity) = top.single() {
+        commands.entity(entity).despawn_children();
+        let mode = if replay.at_end() {
+            "game over".to_string()
+        } else if replay.playing {
+            format!("playing x{}", replay.speed)
+        } else {
+            "paused".to_string()
+        };
+        let headline = format!("Turn {} / {}   {mode}", replay.cursor, replay.turns.len());
+        let last = match replay.last_turn() {
+            Some(turn) => {
+                let name = &replay.seats[turn.seat.index()].name;
+                match turn.decision.mv {
+                    Move::Place(p) => {
+                        let piece = &replay.rules.pieces[usize::from(p.piece)];
+                        format!("{name} placed {} (+{})", piece.name, piece.size)
+                    }
+                    Move::Pass => format!("{name} passed"),
+                }
+            }
+            None => "The reef is empty".to_string(),
+        };
+        commands.entity(entity).with_children(|bar| {
+            bar.spawn(text(headline, 17.0, Color::WHITE));
+            bar.spawn(text(last, 14.0, Color::srgb(0.7, 0.9, 1.0)));
+            bar.spawn(text(
+                "Space play/pause   Left/Right step   R restart   1-4 speed   S scores   drag/scroll view   T top",
+                11.0,
+                Color::srgb(0.55, 0.7, 0.8),
+            ));
+        });
+    }
+
+    if hud.shown_cursor == Some(replay.cursor) {
+        return;
+    }
+    hud.shown_cursor = Some(replay.cursor);
+
+    let scores = replay.scores();
+    for (entity, panel, _) in &panels {
+        let seat = panel.0;
+        let shown = &replay.seats[seat.index()];
+        let color = color_of(shown.color);
+        let remaining = replay.rules.remaining_pieces(state, seat);
+        commands.entity(entity).despawn_children();
+        commands.entity(entity).with_children(|card| {
+            card.spawn(Node {
+                column_gap: px(8),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        width: px(14),
+                        height: px(14),
+                        border_radius: BorderRadius::all(px(7)),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                ));
+                row.spawn(text(
+                    shown.name.clone(),
+                    16.0,
+                    color.mix(&Color::WHITE, 0.35),
+                ));
+            });
+            card.spawn(Node {
+                column_gap: px(8),
+                align_items: AlignItems::FlexEnd,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(text(scores[seat.index()].to_string(), 34.0, Color::WHITE));
+                row.spawn(text(
+                    format!("cells   {} pieces left", remaining.len()),
+                    12.0,
+                    Color::srgb(0.6, 0.75, 0.85),
+                ));
+            });
+            card.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(8),
+                row_gap: px(6),
+                align_items: AlignItems::FlexEnd,
+                ..default()
+            })
+            .with_children(|pieces| {
+                for index in remaining {
+                    let cells = &replay.rules.pieces[index].orientations[0];
+                    let w = cells.iter().map(|c| c.0).max().unwrap_or(0) + 1;
+                    let h = cells.iter().map(|c| c.1).max().unwrap_or(0) + 1;
+                    pieces
+                        .spawn(Node {
+                            width: px(f32::from(w) * MINI_CELL),
+                            height: px(f32::from(h) * MINI_CELL),
+                            ..default()
+                        })
+                        .with_children(|piece| {
+                            for &(x, y) in cells {
+                                piece.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: px(f32::from(x) * MINI_CELL),
+                                        top: px(f32::from(y) * MINI_CELL),
+                                        width: px(MINI_CELL - 1.0),
+                                        height: px(MINI_CELL - 1.0),
+                                        border_radius: BorderRadius::all(px(2)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(color),
+                                ));
+                            }
+                        });
+                }
+            });
+        });
+    }
+
+    if let Ok((mut visibility, children)) = output.single_mut() {
+        let lines: Vec<String> = replay
+            .last_turn()
+            .map(|turn| {
+                let name = &replay.seats[turn.seat.index()].name;
+                let mut lines: Vec<String> = turn
+                    .decision
+                    .output
+                    .lines()
+                    .rev()
+                    .take(3)
+                    .map(|l| format!("{name}: {l}"))
+                    .collect();
+                lines.reverse();
+                if let Some(error) = &turn.decision.error {
+                    lines.push(format!("{name} error: {error}"));
+                }
+                lines
+            })
+            .unwrap_or_default();
+        visibility.set_if_neq(if lines.is_empty() {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+        if let Some(mut line) = children.first().and_then(|&c| texts.get_mut(c).ok()) {
+            line.0 = lines.join("\n");
+        }
+    }
+
+    for entity in &finals {
+        commands.entity(entity).despawn();
+    }
+    if replay.at_end() && hud.final_open {
+        spawn_final_board(&mut commands, &replay);
+    }
+}
+
+fn spawn_final_board(commands: &mut Commands, replay: &Replay) {
+    let scores = replay.scores();
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            GlobalZIndex(5),
+            FinalBoard,
+        ))
+        .with_children(|screen| {
+            screen
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(8),
+                        padding: UiRect::all(px(20)),
+                        min_width: px(380),
+                        border_radius: BorderRadius::all(px(12)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.01, 0.06, 0.12, 0.92)),
+                ))
+                .with_children(|board| {
+                    let title = match &replay.tournament {
+                        Some(t) => format!("Game {} of the mini tournament", t.game_number),
+                        None => "Final reef".to_string(),
+                    };
+                    board.spawn(text(title, 22.0, Color::WHITE));
+                    for (place, seat) in replay.ranking().into_iter().enumerate() {
+                        let shown = &replay.seats[seat.index()];
+                        ranking_row(
+                            board,
+                            place + 1,
+                            color_of(shown.color),
+                            &shown.name,
+                            scores[seat.index()].to_string(),
+                        );
+                    }
+                    if let Some(t) = &replay.tournament {
+                        board.spawn(text(
+                            format!("Averages over {} games (every seating)", t.games),
+                            16.0,
+                            Color::srgb(0.7, 0.9, 1.0),
+                        ));
+                        for (place, standing) in t.standings.iter().enumerate() {
+                            ranking_row(
+                                board,
+                                place + 1,
+                                color_of(t.colors[standing.entrant]),
+                                &t.names[standing.entrant],
+                                format!("{:.2}", standing.average),
+                            );
+                        }
+                        board.spawn(text(
+                            format!("This game {}.", t.agreement),
+                            13.0,
+                            Color::srgb(0.6, 0.75, 0.85),
+                        ));
+                    }
+                    board.spawn(text(
+                        "S hide   R replay",
+                        12.0,
+                        Color::srgb(0.5, 0.65, 0.75),
+                    ));
+                });
+        });
+}
+
+fn ranking_row(
+    board: &mut ChildSpawnerCommands,
+    place: usize,
+    color: Color,
+    name: &str,
+    value: String,
+) {
+    board
+        .spawn(Node {
+            column_gap: px(10),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn(text(format!("{place}."), 18.0, Color::WHITE));
+            row.spawn((
+                Node {
+                    width: px(14),
+                    height: px(14),
+                    border_radius: BorderRadius::all(px(7)),
+                    ..default()
+                },
+                BackgroundColor(color),
+            ));
+            row.spawn((
+                Node {
+                    min_width: px(200),
+                    ..default()
+                },
+                children![text(name.to_string(), 18.0, color.mix(&Color::WHITE, 0.35))],
+            ));
+            row.spawn(text(value, 18.0, Color::WHITE));
+        });
+}
