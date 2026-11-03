@@ -143,7 +143,7 @@ no game ended in that order, a game in the same order except for a tie between t
 each other in the ranking is shown instead, and failing that the closest game, labelled as such.
 
 ```bash
-cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] \
+cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W] \
     bots/level2_brute.py bots/level3_blocker.py bots/level4_grower.py bots/level5_strategist.py
 ```
 

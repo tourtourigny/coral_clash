@@ -2,14 +2,14 @@
 //! average score, and one game that ended in that same order is shown.
 //!
 //! ```text
-//! cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] A.py B.py C.py D.py
+//! cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W] A.py B.py C.py D.py
 //! ```
 //!
 //! Missing bots are filled with `bots/starter.py`.
 
 use std::process::ExitCode;
 
-use coral_rules::{PLAYERS, Rules, RulesConfig};
+use coral_rules::{PLAYERS, Rules, RulesConfig, StartLayout};
 use coral_script::{Agreement, run_tournament};
 
 const STARTER: &str = include_str!("../../../bots/starter.py");
@@ -18,12 +18,14 @@ const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
 fn main() -> ExitCode {
     let mut rounds = 1;
     let mut seed = 1;
+    let mut width = 12;
     let mut files = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--rounds" => rounds = args.next().and_then(|s| s.parse().ok()).unwrap_or(rounds),
             "--seed" => seed = args.next().and_then(|s| s.parse().ok()).unwrap_or(seed),
+            "--width" => width = args.next().and_then(|s| s.parse().ok()).unwrap_or(width),
             _ => files.push(arg),
         }
     }
@@ -50,7 +52,8 @@ fn main() -> ExitCode {
     }
     let sources: [String; PLAYERS] = sources.try_into().expect("four bots");
 
-    let rules = Rules::new(RulesConfig::default());
+    let rules = Rules::new(RulesConfig::sized(width, StartLayout::Diagonal));
+    let maximum: u32 = rules.pieces.iter().map(|p| p.size as u32).sum();
     let tournament = match run_tournament(&rules, &sources, rounds, seed) {
         Ok(tournament) => tournament,
         Err((entrant, error)) => {
@@ -61,24 +64,30 @@ fn main() -> ExitCode {
     let names = &tournament.names;
 
     println!(
-        "Mini tournament: {} games (every seating, {rounds} round{})\n",
+        "Mini tournament: {} games (every seating, {rounds} round{}), {width}-wide reef\n",
         tournament.games.len(),
         if rounds == 1 { "" } else { "s" }
     );
     println!(
-        "{:<5} {:<26} {:>7} {:>5} {:>6} {:>6} {:>10}",
-        "rank", "bot", "average", "best", "worst", "wins", "avg place"
+        "{:<5} {:<26} {:>7} {:>5} {:>6} {:>6} {:>10} {:>8}",
+        "rank", "bot", "average", "best", "worst", "wins", "avg place", "maximum"
     );
     for (rank, standing) in tournament.standings.iter().enumerate() {
+        let maxed = tournament
+            .games
+            .iter()
+            .filter(|g| g.scores[standing.entrant] == maximum)
+            .count();
         println!(
-            "{:<5} {:<26} {:>7.2} {:>5} {:>6} {:>6.1} {:>10.2}",
+            "{:<5} {:<26} {:>7.2} {:>5} {:>6} {:>6.1} {:>10.2} {:>7.1}%",
             rank + 1,
             names[standing.entrant],
             standing.average,
             standing.best,
             standing.worst,
             standing.wins,
-            standing.average_place
+            standing.average_place,
+            100.0 * maxed as f64 / tournament.games.len() as f64
         );
     }
 
