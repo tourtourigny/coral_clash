@@ -2,8 +2,8 @@ use crate::piece::{PieceDef, standard_pieces};
 
 pub const PLAYERS: usize = 4;
 
-/// One of the four players, named after the side of the board they start from. Turns go
-/// clockwise: North, East, South, West.
+/// One of the four players. Turns go clockwise from player 0, whose start cell is at the top (or
+/// top-left for diagonal starts): North, East, South, West.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PlayerId(pub u8);
 
@@ -30,6 +30,8 @@ pub enum StartLayout {
     Center,
     /// One start cell on the rim of the board at the middle of each side.
     Edge,
+    /// One start cell on the rim of the board on each diagonal, between two sides.
+    Diagonal,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,9 +55,14 @@ impl Default for RulesConfig {
 
 impl RulesConfig {
     pub fn with_start(start: StartLayout) -> Self {
+        Self::sized(12, start)
+    }
+
+    /// A round board `width` cells across, with the standard pieces.
+    pub fn sized(width: u8, start: StartLayout) -> Self {
         Self {
-            width: 12,
-            radius: 6.0,
+            width,
+            radius: f32::from(width) / 2.0,
             start,
             pieces: standard_pieces(),
             stall_rounds: 3,
@@ -120,23 +127,31 @@ impl Board {
             }
         }
 
-        // North's start cell; the others are the same cell turned a quarter clockwise each time,
-        // so every seat is in the same position.
-        let w = width as i8;
-        let north = match config.start {
-            StartLayout::Center => Cell::new(w / 2 - 1, w / 2 - 3),
-            StartLayout::Edge => Cell::new(w / 2 - 1, 0),
-        };
-        let mut start_cells = [north; PLAYERS];
-        for i in 1..PLAYERS {
-            start_cells[i] = rotate_clockwise(start_cells[i - 1], width);
-        }
-
-        Self {
+        let mut board = Self {
             width,
             on_board,
-            start_cells,
+            start_cells: [Cell::new(0, 0); PLAYERS],
+        };
+
+        // The first player's start cell; the others are the same cell turned a quarter clockwise
+        // each time, so every seat is in the same position.
+        let middle = (width as i8 - 1) / 2;
+        let first = match config.start {
+            StartLayout::Center => Cell::new(middle, middle - 2),
+            StartLayout::Edge => (0..width as i8)
+                .map(|y| Cell::new(middle, y))
+                .find(|&cell| board.contains(cell))
+                .expect("the middle column is on the board"),
+            StartLayout::Diagonal => (0..width as i8)
+                .map(|k| Cell::new(k, k))
+                .find(|&cell| board.contains(cell))
+                .expect("the diagonal crosses the board"),
+        };
+        board.start_cells[0] = first;
+        for i in 1..PLAYERS {
+            board.start_cells[i] = rotate_clockwise(board.start_cells[i - 1], width);
         }
+        board
     }
 
     pub fn index(&self, cell: Cell) -> Option<usize> {

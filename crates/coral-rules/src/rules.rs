@@ -244,7 +244,7 @@ impl Rules {
         if state.is_over() {
             return;
         }
-        let anchors = self.anchors(state, player);
+        let anchors = self.growth_cells(state, player);
         for (piece_index, piece) in self.pieces.iter().enumerate() {
             if !state.has_piece(player, piece_index) {
                 continue;
@@ -267,7 +267,10 @@ impl Rules {
         }
     }
 
-    fn anchors(&self, state: &GameState, player: PlayerId) -> Vec<Cell> {
+    /// Where the player's coral can grow next: their start cell before their first piece, then
+    /// the empty cells touching their coral at a corner but not along an edge. Every legal
+    /// placement covers at least one of them.
+    pub fn growth_cells(&self, state: &GameState, player: PlayerId) -> Vec<Cell> {
         if !state.has_started(player, self.pieces.len()) {
             return vec![self.board.start_cells[player.index()]];
         }

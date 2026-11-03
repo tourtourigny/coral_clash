@@ -16,8 +16,10 @@ round reef bed; the player whose coral covers the most cells wins.
 - **End:** when no player can place a piece, or after three full rounds in which nobody placed one.
 - **Score:** the number of cells your coral covers at that moment.
 
-Two start layouts are available to compare: **centre** (four start cells around the middle, one
-towards each side) and **edge** (one start cell on the rim at the middle of each side).
+Three start layouts are available to compare: **centre** (four start cells around the middle,
+one towards each side), **edge** (one start cell on the rim at the middle of each side) and
+**diagonal** (one start cell on the rim on each diagonal). `RulesConfig::sized(width, layout)`
+builds other board sizes.
 
 The pieces add up to 156 cells for a 112-cell reef, so no game can place everything. In random
 play the reef ends about two-thirds full, and players cover 17 to 20 cells on average.
@@ -72,4 +74,8 @@ cargo test --release
 cargo clippy --all-targets -- -D warnings
 cargo build --target wasm32-unknown-unknown
 cargo run --release -p coral-rules --example playout -- 300   # random games, both layouts
+cargo run --release -p coral-rules --example balance -- 2000  # balance by size, start, handicap
 ```
+
+`balance` plays random and greedy bots on 12, 13 and 14-wide boards with each start layout, with
+four equal bots, with one seat never playing, and with one seat skipping half its turns.

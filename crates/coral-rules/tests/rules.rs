@@ -50,7 +50,11 @@ fn place(rules: &Rules, name: &str, x: i8, y: i8) -> Placement {
 
 #[test]
 fn the_board_is_a_circle_twelve_cells_wide_that_looks_the_same_from_every_seat() {
-    for layout in [StartLayout::Center, StartLayout::Edge] {
+    for layout in [
+        StartLayout::Center,
+        StartLayout::Edge,
+        StartLayout::Diagonal,
+    ] {
         let rules = rules(layout);
         let board = &rules.board;
         let cells: BTreeSet<Cell> = board.cells().collect();
@@ -74,6 +78,41 @@ fn the_board_is_a_circle_twelve_cells_wide_that_looks_the_same_from_every_seat()
             );
         }
     }
+}
+
+#[test]
+fn larger_boards_keep_every_start_layout_symmetric() {
+    for width in [13, 14] {
+        for layout in [
+            StartLayout::Center,
+            StartLayout::Edge,
+            StartLayout::Diagonal,
+        ] {
+            let rules = Rules::new(RulesConfig::sized(width, layout));
+            let board = &rules.board;
+            for player in PlayerId::ALL {
+                let start = board.start_cells[player.index()];
+                assert!(board.contains(start), "{width} {layout:?} {player:?}");
+                assert_eq!(
+                    rotate_clockwise(start, width),
+                    board.start_cells[player.next().index()]
+                );
+            }
+            let state = rules.initial_state();
+            assert!(!rules.legal_moves(&state).is_empty());
+        }
+    }
+}
+
+#[test]
+fn diagonal_starts_sit_on_the_rim_between_two_sides() {
+    let rules = rules(StartLayout::Diagonal);
+    let start = rules.board.start_cells[0];
+    assert_eq!(start.x, start.y, "on the main diagonal");
+    assert!(
+        !rules.board.contains(start.offset(-1, -1)),
+        "outermost cell of the diagonal"
+    );
 }
 
 #[test]
@@ -222,7 +261,11 @@ fn brute_force_moves(rules: &Rules, state: &GameState, player: PlayerId) -> Vec<
 
 #[test]
 fn legal_moves_lists_exactly_the_placements_the_rules_allow() {
-    for layout in [StartLayout::Center, StartLayout::Edge] {
+    for layout in [
+        StartLayout::Center,
+        StartLayout::Edge,
+        StartLayout::Diagonal,
+    ] {
         let rules = rules(layout);
         for seed in 0..6 {
             random_game(&rules, seed, |state| {
@@ -287,7 +330,11 @@ fn three_full_rounds_without_a_placement_end_the_game() {
 
 #[test]
 fn every_game_ends_and_the_score_is_the_cells_each_player_covers() {
-    for layout in [StartLayout::Center, StartLayout::Edge] {
+    for layout in [
+        StartLayout::Center,
+        StartLayout::Edge,
+        StartLayout::Diagonal,
+    ] {
         let rules = rules(layout);
         for seed in 0..40 {
             let end = random_game(&rules, seed, |state| {
