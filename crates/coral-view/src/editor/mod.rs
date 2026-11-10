@@ -1,5 +1,8 @@
 //! The bot editor: a side panel listing every bot, a code editor for the selected one, and a
-//! match runner that puts any four bots on the reef.
+//! match runner that puts any four bots on the reef. Players who join a team also see the team's
+//! bots and save their work for the team (see [`team`]).
+
+mod team;
 
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
@@ -8,8 +11,11 @@ use bevy::window::PrimaryWindow;
 use coral_rules::{PLAYERS, PlayerId};
 use coral_script::{BotScript, play_game, seats_for};
 
+use crate::online::Online;
 use crate::replay::{Replay, SidePanel, ViewInput};
 use crate::scene::color_of;
+use team::{InputField, InputValues, TeamState};
+pub use team::{InputField as TeamField, TeamCopy};
 
 /// Width of the open editor panel, in logical pixels.
 pub const PANEL_WIDTH: f32 = 600.0;
@@ -19,48 +25,49 @@ const CODE_BACKGROUND: Color = Color::srgb(0.01, 0.04, 0.08);
 const BUTTON: Color = Color::srgb(0.09, 0.2, 0.3);
 const BUTTON_HOVER: Color = Color::srgb(0.14, 0.3, 0.42);
 const BUTTON_SELECTED: Color = Color::srgb(0.2, 0.45, 0.55);
+const TEAM_BOT: Color = Color::srgb(1.0, 0.8, 0.65);
 const DIM: Color = Color::srgb(0.55, 0.7, 0.8);
 const ERROR: Color = Color::srgb(1.0, 0.55, 0.5);
 const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
 
 /// The example bots that ship with the game.
 pub const EXAMPLE_BOTS: [(&str, &str); 10] = [
-    ("starter", include_str!("../../../bots/starter.py")),
+    ("starter", include_str!("../../../../bots/starter.py")),
     (
         "level1_drifter",
-        include_str!("../../../bots/level1_drifter.py"),
+        include_str!("../../../../bots/level1_drifter.py"),
     ),
     (
         "level2_brute",
-        include_str!("../../../bots/level2_brute.py"),
+        include_str!("../../../../bots/level2_brute.py"),
     ),
     (
         "basic_pearl_diver",
-        include_str!("../../../bots/basic_pearl_diver.py"),
+        include_str!("../../../../bots/basic_pearl_diver.py"),
     ),
     (
         "level3_blocker",
-        include_str!("../../../bots/level3_blocker.py"),
+        include_str!("../../../../bots/level3_blocker.py"),
     ),
     (
         "level4_grower",
-        include_str!("../../../bots/level4_grower.py"),
+        include_str!("../../../../bots/level4_grower.py"),
     ),
     (
         "level5_strategist",
-        include_str!("../../../bots/level5_strategist.py"),
+        include_str!("../../../../bots/level5_strategist.py"),
     ),
     (
         "alt_montecarlo",
-        include_str!("../../../bots/alt_montecarlo.py"),
+        include_str!("../../../../bots/alt_montecarlo.py"),
     ),
     (
         "alt_paranoid",
-        include_str!("../../../bots/alt_paranoid.py"),
+        include_str!("../../../../bots/alt_paranoid.py"),
     ),
     (
         "alt_territory",
-        include_str!("../../../bots/alt_territory.py"),
+        include_str!("../../../../bots/alt_territory.py"),
     ),
 ];
 
@@ -70,6 +77,8 @@ pub struct LibraryBot {
     pub name: String,
     pub original: String,
     pub source: String,
+    /// Set for a bot that lives in a team.
+    pub team: Option<TeamCopy>,
 }
 
 impl LibraryBot {
@@ -79,6 +88,7 @@ impl LibraryBot {
             name: name.into(),
             original: source.clone(),
             source,
+            team: None,
         }
     }
 
@@ -129,6 +139,43 @@ struct EditorState {
     seed: u64,
     /// The bot list, seats or status changed and need redrawing.
     dirty: bool,
+    team: TeamState,
+}
+
+impl EditorState {
+    fn info(&mut self, message: impl Into<String>) {
+        self.status = message.into();
+        self.status_is_error = false;
+    }
+
+    fn error(&mut self, message: impl Into<String>) {
+        self.status = message.into();
+        self.status_is_error = true;
+    }
+}
+
+/// Removes the bots `keep` rejects, keeping the seats and the selection on the same bots (or on
+/// the first bot when theirs is gone).
+fn remove_bots(
+    state: &mut EditorState,
+    library: &mut BotLibrary,
+    keep: impl Fn(&LibraryBot) -> bool,
+) {
+    let mut new_index = Vec::with_capacity(library.bots.len());
+    let mut kept = Vec::new();
+    for bot in library.bots.drain(..) {
+        if keep(&bot) {
+            new_index.push(Some(kept.len()));
+            kept.push(bot);
+        } else {
+            new_index.push(None);
+        }
+    }
+    library.bots = kept;
+    for seat in &mut library.seats {
+        *seat = new_index[*seat].unwrap_or(0);
+    }
+    state.selected = new_index[state.selected].unwrap_or(0);
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,6 +186,16 @@ enum Action {
     Seat(usize),
     Revert,
     Play,
+    Join,
+    Leave,
+    Refresh,
+    SwitchTeam(usize),
+    SaveTeam,
+    History,
+    CloseHistory,
+    LoadVersion(i64),
+    LoadTheirs,
+    Overwrite,
 }
 
 /// Buttons whose interaction changed this frame.
@@ -196,12 +253,21 @@ impl Plugin for BotEditorPlugin {
             match_requested: false,
             seed: 1,
             dirty: true,
+            team: TeamState::default(),
         })
+        .init_resource::<Online>()
         .add_systems(Startup, spawn_editor)
         .add_systems(
             Update,
             (
-                (button_colors, handle_actions, hotkeys, run_match).chain(),
+                (
+                    button_colors,
+                    handle_actions,
+                    hotkeys,
+                    team::handle_replies,
+                    run_match,
+                )
+                    .chain(),
                 editor_keys,
                 route_input,
                 (show_panel, redraw).after(run_match),
@@ -287,6 +353,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     row.spawn(label("Bot editor", 20.0, Color::WHITE));
                     row.spawn(button(Action::Close, "Close (E)", Color::WHITE));
                 });
+            team::spawn_team_rows(panel);
             panel.spawn(label("Bots - click one to edit it", 12.0, DIM));
             panel.spawn((
                 Node {
@@ -297,6 +364,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                 },
                 BotList,
             ));
+            team::spawn_history(panel);
             panel.spawn((label("", 14.0, Color::WHITE), EditorTitle));
             panel
                 .spawn((
@@ -344,6 +412,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     });
                     row.spawn(button(Action::Revert, "Revert edits", Color::WHITE));
                 });
+            team::spawn_save_rows(panel);
             panel.spawn((
                 Node {
                     flex_direction: FlexDirection::Column,
@@ -421,8 +490,14 @@ fn apply(
     state: &mut EditorState,
     library: &mut BotLibrary,
     editors: &mut Query<&mut EditableText, With<CodeEditor>>,
+    online: &mut Online,
+    inputs: &InputValues,
 ) {
     store_edits(state, library, editors);
+    state.dirty = true;
+    if team::apply_team(action, state, library, online, inputs) {
+        return;
+    }
     match action {
         Action::Open => state.open = true,
         Action::Close => state.open = false,
@@ -438,22 +513,55 @@ fn apply(
         }
         Action::Play => {
             state.match_requested = true;
-            state.status = "Playing the match...".into();
-            state.status_is_error = false;
+            state.info("Playing the match...");
+        }
+        _ => {}
+    }
+}
+
+/// Reads the team section's text boxes, and empties the note box after a save.
+fn read_inputs(
+    state: &mut EditorState,
+    inputs: &mut Query<(&mut EditableText, &InputField), Without<CodeEditor>>,
+) -> InputValues {
+    let mut values = InputValues::default();
+    for (mut text, field) in inputs {
+        let value = text.editor().raw_text().to_string();
+        match field {
+            InputField::Code => values.code = value,
+            InputField::Name => values.name = value,
+            InputField::Note => {
+                values.note = value;
+                if state.team.clear_note {
+                    text.queue_edit(TextEdit::SelectAll);
+                    text.queue_edit(TextEdit::Delete);
+                }
+            }
         }
     }
-    state.dirty = true;
+    state.team.clear_note = false;
+    values
 }
 
 fn handle_actions(
     mut state: ResMut<EditorState>,
     mut library: ResMut<BotLibrary>,
+    mut online: ResMut<Online>,
     mut editors: Query<&mut EditableText, With<CodeEditor>>,
+    mut inputs: Query<(&mut EditableText, &InputField), Without<CodeEditor>>,
     buttons: Query<(&Interaction, &Action), PressedButtons>,
 ) {
+    let values = read_inputs(&mut state, &mut inputs);
     for (interaction, action) in &buttons {
         if *interaction == Interaction::Pressed {
-            apply(*action, &mut state, &mut library, &mut editors);
+            apply(
+                *action,
+                &mut state,
+                &mut library,
+                &mut editors,
+                &mut online,
+                &values,
+            );
         }
     }
 }
@@ -463,21 +571,37 @@ fn hotkeys(
     input: Res<ViewInput>,
     mut state: ResMut<EditorState>,
     mut library: ResMut<BotLibrary>,
+    mut online: ResMut<Online>,
     mut editors: Query<&mut EditableText, With<CodeEditor>>,
 ) {
     if !input.keyboard {
         return;
     }
+    let none = InputValues::default();
     if keys.just_pressed(KeyCode::KeyE) {
         let action = if state.open {
             Action::Close
         } else {
             Action::Open
         };
-        apply(action, &mut state, &mut library, &mut editors);
+        apply(
+            action,
+            &mut state,
+            &mut library,
+            &mut editors,
+            &mut online,
+            &none,
+        );
     }
     if keys.just_pressed(KeyCode::KeyN) {
-        apply(Action::Play, &mut state, &mut library, &mut editors);
+        apply(
+            Action::Play,
+            &mut state,
+            &mut library,
+            &mut editors,
+            &mut online,
+            &none,
+        );
     }
 }
 
@@ -587,7 +711,7 @@ fn editor_keys(
 }
 
 /// Keeps typing and pointing in the editor from also moving the replay and the camera, and
-/// leaves the editor when the reef is clicked.
+/// leaves the text boxes when the reef is clicked.
 fn route_input(
     state: Res<EditorState>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -595,7 +719,6 @@ fn route_input(
     mut input: ResMut<ViewInput>,
     mut panel_width: ResMut<SidePanel>,
     windows: Query<&Window, With<PrimaryWindow>>,
-    editors: Query<Entity, With<CodeEditor>>,
 ) {
     let width = if state.open { PANEL_WIDTH } else { 0.0 };
     if panel_width.width != width {
@@ -606,10 +729,7 @@ fn route_input(
         .ok()
         .and_then(|w| w.cursor_position().map(|c| c.x > w.width() - width))
         .unwrap_or(false);
-    let editing = editors
-        .single()
-        .ok()
-        .is_some_and(|e| focus.get() == Some(e));
+    let editing = focus.get().is_some();
     if editing && !over_panel && mouse.just_pressed(MouseButton::Left) {
         focus.clear();
     }
@@ -644,27 +764,53 @@ fn show_panel(
     }
 }
 
+/// The entities the redraw fills in.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Rows<'w, 's> {
+    lists: Query<'w, 's, Entity, With<BotList>>,
+    seat_rows: Query<'w, 's, Entity, With<SeatRow>>,
+    status: Query<'w, 's, Entity, With<Status>>,
+    title: Query<'w, 's, Entity, With<EditorTitle>>,
+    join: Query<'w, 's, Entity, With<team::JoinRow>>,
+    info: Query<'w, 's, Entity, With<team::TeamInfo>>,
+    save: Query<'w, 's, Entity, With<team::SaveRow>>,
+    save_label: Query<'w, 's, Entity, With<team::SaveLabel>>,
+    save_buttons: Query<'w, 's, Entity, With<team::SaveButtons>>,
+    conflict: Query<'w, 's, Entity, With<team::ConflictRow>>,
+    history: Query<'w, 's, Entity, With<team::HistoryList>>,
+}
+
+/// Whether a bot shows in the list: every local bot, and the bots of the team shown.
+fn listed(state: &EditorState, bot: &LibraryBot) -> bool {
+    match &bot.team {
+        None => true,
+        Some(copy) => state.team.team().is_some_and(|t| t.id == copy.team_id),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn redraw(
     mut commands: Commands,
     mut state: ResMut<EditorState>,
     library: Res<BotLibrary>,
     replay: Res<Replay>,
-    lists: Query<Entity, With<BotList>>,
-    seat_rows: Query<Entity, With<SeatRow>>,
+    online: Res<Online>,
+    rows: Rows,
     mut texts: Query<(&mut Text, &mut TextColor)>,
-    status: Query<Entity, With<Status>>,
-    title: Query<Entity, With<EditorTitle>>,
+    mut nodes: Query<&mut Node, team::TeamNodes>,
 ) {
     if !state.dirty && !replay.is_changed() {
         return;
     }
     state.dirty = false;
 
-    if let Ok(list) = lists.single() {
+    if let Ok(list) = rows.lists.single() {
         commands.entity(list).despawn_children();
         commands.entity(list).with_children(|list| {
             for (i, bot) in library.bots.iter().enumerate() {
+                if bot.team.is_some() || !listed(&state, bot) {
+                    continue;
+                }
                 let name = if bot.edited() {
                     format!("{} *", bot.name)
                 } else {
@@ -672,9 +818,65 @@ fn redraw(
                 };
                 list.spawn(button(Action::Select(i), name, Color::WHITE));
             }
+            if let Some(team) = state.team.team() {
+                list.spawn(Node {
+                    width: percent(100),
+                    ..default()
+                })
+                .with_child(label(format!("{} bots", team.name), 12.0, DIM));
+                let mut any = false;
+                for (i, bot) in library.bots.iter().enumerate() {
+                    if let Some(copy) = bot.team.as_ref().filter(|_| listed(&state, bot)) {
+                        any = true;
+                        let text = team::team_bot_label(bot, copy);
+                        list.spawn(button(Action::Select(i), text, TEAM_BOT));
+                    }
+                }
+                if !any {
+                    list.spawn(label(
+                        "None yet: pick a bot and press Save as team bot.",
+                        12.0,
+                        DIM,
+                    ));
+                }
+            }
         });
     }
-    if let Ok(row) = seat_rows.single() {
+    let in_team = state.team.team().is_some();
+    for (entity, show) in [
+        (rows.join.single(), !in_team),
+        (rows.save.single(), in_team),
+    ] {
+        if let Some(mut node) = entity.ok().and_then(|e| nodes.get_mut(e).ok()) {
+            node.display = if show { Display::Flex } else { Display::None };
+        }
+    }
+    if let (Ok(info), Ok(save_buttons), Ok(conflict), Ok(history)) = (
+        rows.info.single(),
+        rows.save_buttons.single(),
+        rows.conflict.single(),
+        rows.history.single(),
+    ) {
+        let save_label = rows
+            .save_label
+            .single()
+            .ok()
+            .and_then(|e| texts.get_mut(e).ok())
+            .map(|(text, _)| text);
+        team::redraw_team(
+            &mut commands,
+            &state,
+            &library,
+            &online,
+            &mut nodes,
+            info,
+            save_buttons,
+            conflict,
+            history,
+            save_label,
+        );
+    }
+    if let Ok(row) = rows.seat_rows.single() {
         commands.entity(row).despawn_children();
         commands.entity(row).with_children(|row| {
             for seat in PlayerId::ALL {
@@ -710,12 +912,26 @@ fn redraw(
             }
         });
     }
-    if let Some(Ok((mut text, mut color))) = status.single().ok().map(|e| texts.get_mut(e)) {
+    if let Some(Ok((mut text, mut color))) = rows.status.single().ok().map(|e| texts.get_mut(e)) {
         text.0.clone_from(&state.status);
         color.0 = if state.status_is_error { ERROR } else { DIM };
     }
-    if let Some(Ok((mut text, _))) = title.single().ok().map(|e| texts.get_mut(e)) {
+    if let Some(Ok((mut text, _))) = rows.title.single().ok().map(|e| texts.get_mut(e)) {
         let bot = &library.bots[state.selected];
-        text.0 = format!("Editing {}.py", bot.name);
+        text.0 = match &bot.team {
+            Some(copy) => {
+                let version = copy
+                    .base
+                    .map(|v| format!(" version {v}"))
+                    .unwrap_or_default();
+                let newer = match (copy.latest > copy.base, &copy.latest_by) {
+                    (true, Some(by)) => format!(" - {by} saved a newer one"),
+                    (true, None) => " - a newer one is online".to_string(),
+                    _ => String::new(),
+                };
+                format!("Editing team bot {}{version}{newer}", bot.name)
+            }
+            None => format!("Editing {}.py", bot.name),
+        };
     }
 }

@@ -1,0 +1,655 @@
+//! The team part of the bot editor: joining a team with its code, the team's bots, saving with
+//! conflict checks, and going back to earlier versions.
+
+use bevy::prelude::*;
+use bevy::text::EditableText;
+use coral_online::{Error, Team, TeamBot, VersionInfo};
+
+use super::{
+    Action, BotLibrary, CodeEditor, DIM, EditorState, LibraryBot, button, label, load_into_editor,
+    remove_bots,
+};
+use crate::online::{Online, OnlineReply, OnlineRequest};
+
+/// A bot that lives in a team: which one, the version the local copy started from, and the
+/// newest version the team has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TeamCopy {
+    pub team_id: String,
+    pub bot_id: String,
+    pub base: Option<i64>,
+    pub latest: Option<i64>,
+    pub latest_by: Option<String>,
+}
+
+#[derive(Default)]
+pub(super) struct TeamState {
+    pub teams: Vec<Team>,
+    pub current: Option<usize>,
+    pub my_name: String,
+    /// A save was refused: the bot and the version a teammate saved.
+    pub conflict: Option<(String, Option<i64>)>,
+    /// The history shown, for this bot (empty while loading).
+    pub history: Option<(String, Vec<VersionInfo>)>,
+    /// The next refresh replaces this bot's code even if it has local edits.
+    pub reload: Option<String>,
+    /// The note box should be emptied (after a save).
+    pub clear_note: bool,
+}
+
+impl TeamState {
+    pub fn team(&self) -> Option<&Team> {
+        self.current.and_then(|i| self.teams.get(i))
+    }
+}
+
+/// The single-line text boxes of the team section.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum InputField {
+    Code,
+    Name,
+    Note,
+}
+
+/// What the text boxes held when a button was pressed.
+#[derive(Default)]
+pub(super) struct InputValues {
+    pub code: String,
+    pub name: String,
+    pub note: String,
+}
+
+#[derive(Component)]
+pub(super) struct JoinRow;
+
+#[derive(Component)]
+pub(super) struct TeamInfo;
+
+#[derive(Component)]
+pub(super) struct SaveRow;
+
+#[derive(Component)]
+pub(super) struct SaveLabel;
+
+#[derive(Component)]
+pub(super) struct SaveButtons;
+
+#[derive(Component)]
+pub(super) struct ConflictRow;
+
+#[derive(Component)]
+pub(super) struct HistoryList;
+
+const INPUT: Color = Color::srgb(0.01, 0.04, 0.08);
+
+fn input(field: InputField, width: f32, max: usize) -> impl Bundle {
+    (
+        Node {
+            width: px(width),
+            padding: UiRect::axes(px(6), px(4)),
+            border_radius: BorderRadius::all(px(4)),
+            ..default()
+        },
+        BackgroundColor(INPUT),
+        children![(
+            EditableText {
+                max_characters: Some(max),
+                ..EditableText::new("")
+            },
+            TextFont {
+                font_size: FontSize::Px(13.0),
+                ..default()
+            },
+            TextColor(Color::WHITE),
+            Node {
+                width: percent(100),
+                ..default()
+            },
+            field,
+        )],
+    )
+}
+
+fn row() -> Node {
+    Node {
+        column_gap: px(6),
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: px(4),
+        ..default()
+    }
+}
+
+/// The rows above the bot list: join a team, or the team you are in.
+pub(super) fn spawn_team_rows(panel: &mut ChildSpawnerCommands) {
+    panel.spawn((row(), JoinRow)).with_children(|row| {
+        row.spawn(label("Team code", 13.0, DIM));
+        row.spawn(input(InputField::Code, 110.0, 12));
+        row.spawn(label("Your name", 13.0, DIM));
+        row.spawn(input(InputField::Name, 130.0, 40));
+        row.spawn(button(Action::Join, "Join team", Color::WHITE));
+    });
+    panel.spawn((row(), TeamInfo));
+}
+
+/// The history of the selected team bot, under the bot list.
+pub(super) fn spawn_history(panel: &mut ChildSpawnerCommands) {
+    panel.spawn((
+        Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: px(3),
+            display: Display::None,
+            ..default()
+        },
+        HistoryList,
+    ));
+}
+
+/// The save row and the conflict row, under the code.
+pub(super) fn spawn_save_rows(panel: &mut ChildSpawnerCommands) {
+    panel.spawn((row(), SaveRow)).with_children(|row| {
+        row.spawn((label("Note", 13.0, DIM), SaveLabel));
+        row.spawn(input(InputField::Note, 220.0, 60));
+        row.spawn((row_node(), SaveButtons));
+    });
+    panel.spawn((row(), ConflictRow));
+}
+
+fn row_node() -> Node {
+    Node {
+        column_gap: px(6),
+        ..default()
+    }
+}
+
+/// Whether the selected bot belongs to the team shown.
+fn selected_team_copy<'a>(state: &EditorState, library: &'a BotLibrary) -> Option<&'a TeamCopy> {
+    let team = state.team.team()?;
+    library.bots[state.selected]
+        .team
+        .as_ref()
+        .filter(|copy| copy.team_id == team.id)
+}
+
+/// Handles the team buttons. Returns `false` for actions that are not about the team.
+pub(super) fn apply_team(
+    action: Action,
+    state: &mut EditorState,
+    library: &mut BotLibrary,
+    online: &mut Online,
+    inputs: &InputValues,
+) -> bool {
+    let team_id = state.team.team().map(|t| t.id.clone());
+    match action {
+        Action::Join => {
+            let code = inputs.code.trim();
+            if code.is_empty() {
+                state.error("Type your team's join code first.");
+            } else {
+                state.team.my_name = inputs.name.trim().to_string();
+                online.send(OnlineRequest::Join {
+                    code: code.to_string(),
+                    name: state.team.my_name.clone(),
+                });
+                state.info("Joining the team...");
+            }
+        }
+        Action::Leave => {
+            if let Some(team) = team_id {
+                online.send(OnlineRequest::Leave { team });
+            }
+        }
+        Action::Refresh => online.send(OnlineRequest::Teams),
+        Action::SwitchTeam(i) => {
+            state.team.current = Some(i);
+            state.team.history = None;
+            state.team.conflict = None;
+            if let Some(team) = state.team.team() {
+                online.send(OnlineRequest::Bots {
+                    team: team.id.clone(),
+                });
+            }
+        }
+        Action::SaveTeam => {
+            let Some(team) = team_id else {
+                return true;
+            };
+            let bot = &library.bots[state.selected];
+            let note = inputs.note.trim();
+            match selected_team_copy(state, library) {
+                Some(copy) => {
+                    online.send(OnlineRequest::Save {
+                        bot: copy.bot_id.clone(),
+                        base: copy.base,
+                        code: bot.source.clone(),
+                        note: (!note.is_empty()).then(|| note.to_string()),
+                    });
+                    state.info("Saving...");
+                }
+                None => {
+                    let name = if note.is_empty() { &bot.name } else { note };
+                    online.send(OnlineRequest::Create {
+                        team,
+                        name: name.to_string(),
+                        code: bot.source.clone(),
+                    });
+                    state.info(format!("Saving as the team bot {name}..."));
+                }
+            }
+        }
+        Action::History => {
+            if let Some(copy) = selected_team_copy(state, library) {
+                let bot = copy.bot_id.clone();
+                online.send(OnlineRequest::History { bot: bot.clone() });
+                state.team.history = Some((bot, Vec::new()));
+            }
+        }
+        Action::CloseHistory => state.team.history = None,
+        Action::LoadVersion(version) => {
+            if let Some((bot, _)) = &state.team.history {
+                online.send(OnlineRequest::Version {
+                    bot: bot.clone(),
+                    version,
+                });
+            }
+        }
+        Action::LoadTheirs => {
+            if let (Some((bot, _)), Some(team)) = (state.team.conflict.take(), team_id) {
+                state.team.reload = Some(bot);
+                online.send(OnlineRequest::Bots { team });
+            }
+        }
+        Action::Overwrite => {
+            if let Some((bot_id, latest)) = state.team.conflict.take() {
+                let code = library
+                    .bots
+                    .iter()
+                    .find(|b| b.team.as_ref().is_some_and(|c| c.bot_id == bot_id))
+                    .map(|b| b.source.clone())
+                    .unwrap_or_default();
+                online.send(OnlineRequest::Save {
+                    bot: bot_id,
+                    base: latest,
+                    code,
+                    note: Some("overwrote a teammate's version".into()),
+                });
+                state.info("Saving over your teammate's version...");
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn find_team_bot(library: &BotLibrary, bot_id: &str) -> Option<usize> {
+    library
+        .bots
+        .iter()
+        .position(|b| b.team.as_ref().is_some_and(|c| c.bot_id == bot_id))
+}
+
+/// Brings the team's bots into the library. Local copies without edits follow the team's latest
+/// version; edited ones keep their edits and the version they started from.
+fn merge_team_bots(
+    state: &mut EditorState,
+    library: &mut BotLibrary,
+    team: &str,
+    bots: Vec<TeamBot>,
+) {
+    let reload = state.team.reload.take();
+    for remote in bots {
+        let code = remote.code.unwrap_or_default();
+        match find_team_bot(library, &remote.bot_id) {
+            Some(i) => {
+                let bot = &mut library.bots[i];
+                let follow = !bot.edited() || reload.as_deref() == Some(remote.bot_id.as_str());
+                bot.name = remote.name;
+                let copy = bot.team.as_mut().expect("team bot");
+                copy.latest = remote.version_id;
+                copy.latest_by = remote.saved_by_name;
+                if follow {
+                    copy.base = remote.version_id;
+                    bot.original.clone_from(&code);
+                    bot.source = code;
+                }
+            }
+            None => library.bots.push(LibraryBot {
+                name: remote.name,
+                original: code.clone(),
+                source: code,
+                team: Some(TeamCopy {
+                    team_id: team.to_string(),
+                    bot_id: remote.bot_id,
+                    base: remote.version_id,
+                    latest: remote.version_id,
+                    latest_by: remote.saved_by_name,
+                }),
+            }),
+        }
+    }
+}
+
+/// Reads the online replies into the editor.
+pub(super) fn handle_replies(
+    mut state: ResMut<EditorState>,
+    mut library: ResMut<BotLibrary>,
+    mut online: ResMut<Online>,
+    mut editors: Query<&mut EditableText, With<CodeEditor>>,
+) {
+    while let Some(reply) = online.next_reply() {
+        state.dirty = true;
+        let shown_before = library.bots[state.selected].source.clone();
+        handle_reply(reply, &mut state, &mut library, &mut online);
+        if library.bots[state.selected].source != shown_before {
+            load_into_editor(&library.bots[state.selected].source, &mut editors);
+        }
+    }
+}
+
+fn handle_reply(
+    reply: OnlineReply,
+    state: &mut EditorState,
+    library: &mut BotLibrary,
+    online: &mut Online,
+) {
+    match reply {
+        OnlineReply::Teams(Ok(teams)) => {
+            let current = state.team.team().map(|t| t.id.clone());
+            state.team.current = current
+                .and_then(|id| teams.iter().position(|t| t.id == id))
+                .or((!teams.is_empty()).then_some(0));
+            state.team.teams = teams;
+            if let Some(team) = state.team.team() {
+                online.send(OnlineRequest::Bots {
+                    team: team.id.clone(),
+                });
+            }
+        }
+        OnlineReply::Joined(Ok(team)) => {
+            state.info(format!("You joined {}.", team.name));
+            online.send(OnlineRequest::Teams);
+        }
+        OnlineReply::Left {
+            team,
+            result: Ok(()),
+        } => {
+            let name = state
+                .team
+                .teams
+                .iter()
+                .find(|t| t.id == team)
+                .map(|t| t.name.clone())
+                .unwrap_or_default();
+            remove_bots(state, library, |b| {
+                b.team.as_ref().is_none_or(|c| c.team_id != team)
+            });
+            state.team.teams.retain(|t| t.id != team);
+            state.team.current = (!state.team.teams.is_empty()).then_some(0);
+            state.team.history = None;
+            state.team.conflict = None;
+            state.info(format!("You left {name}."));
+        }
+        OnlineReply::Bots {
+            team,
+            result: Ok(bots),
+        } => merge_team_bots(state, library, &team, bots),
+        OnlineReply::Created {
+            team,
+            name,
+            code,
+            result: Ok(created),
+        } => {
+            let from = state.selected;
+            library.bots.push(LibraryBot {
+                name: name.clone(),
+                original: code.clone(),
+                source: code,
+                team: Some(TeamCopy {
+                    team_id: team.clone(),
+                    bot_id: created.bot_id,
+                    base: Some(created.version_id),
+                    latest: Some(created.version_id),
+                    latest_by: Some(state.team.my_name.clone()),
+                }),
+            });
+            let original = library.bots[from].original.clone();
+            library.bots[from].source = original;
+            state.selected = library.bots.len() - 1;
+            for seat in &mut library.seats {
+                if *seat == from {
+                    *seat = state.selected;
+                }
+            }
+            state.team.clear_note = true;
+            state.info(format!("Saved {name} for your team."));
+            online.send(OnlineRequest::Bots { team });
+        }
+        OnlineReply::Saved {
+            bot,
+            code,
+            result: Ok(saved),
+        } => {
+            if let Some(i) = find_team_bot(library, &bot) {
+                let entry = &mut library.bots[i];
+                entry.original = code;
+                let copy = entry.team.as_mut().expect("team bot");
+                copy.base = Some(saved.version_id);
+                copy.latest = Some(saved.version_id);
+                copy.latest_by = Some(state.team.my_name.clone());
+            }
+            state.team.conflict = None;
+            state.team.clear_note = true;
+            state.info(format!("Saved version {}.", saved.version_id));
+            if let Some(team) = state.team.team() {
+                online.send(OnlineRequest::Bots {
+                    team: team.id.clone(),
+                });
+            }
+        }
+        OnlineReply::Saved {
+            bot,
+            result: Err(Error::Conflict { latest }),
+            ..
+        } => {
+            let by = find_team_bot(library, &bot)
+                .and_then(|i| library.bots[i].team.as_ref()?.latest_by.clone())
+                .unwrap_or_else(|| "A teammate".into());
+            state.team.conflict = Some((bot, latest));
+            state.error(format!(
+                "Not saved: {by} saved a newer version while you edited. Load theirs, or overwrite it with yours."
+            ));
+            if let Some(team) = state.team.team() {
+                online.send(OnlineRequest::Bots {
+                    team: team.id.clone(),
+                });
+            }
+        }
+        OnlineReply::History {
+            bot,
+            result: Ok(versions),
+        } => {
+            if state.team.history.as_ref().is_some_and(|(b, _)| *b == bot) {
+                state.team.history = Some((bot, versions));
+            }
+        }
+        OnlineReply::Version {
+            bot,
+            version,
+            result: Ok(code),
+        } => {
+            if let Some(i) = find_team_bot(library, &bot) {
+                library.bots[i].source = code;
+                state.selected = i;
+                state.info(format!(
+                    "Version {version} is in the editor. Save to team to make it the latest."
+                ));
+            }
+        }
+        OnlineReply::Teams(Err(e))
+        | OnlineReply::Joined(Err(e))
+        | OnlineReply::Left { result: Err(e), .. }
+        | OnlineReply::Bots { result: Err(e), .. }
+        | OnlineReply::Created { result: Err(e), .. }
+        | OnlineReply::Saved { result: Err(e), .. }
+        | OnlineReply::History { result: Err(e), .. }
+        | OnlineReply::Version { result: Err(e), .. } => {
+            let hint = match e {
+                Error::NameTaken => " Type another name in the Name box.",
+                _ => "",
+            };
+            state.error(format!("{e}.{hint}"));
+        }
+    }
+}
+
+/// The label a team bot gets in the bot list.
+pub(super) fn team_bot_label(bot: &LibraryBot, copy: &TeamCopy) -> String {
+    let mut text = match copy.base {
+        Some(v) => format!("{} v{v}", bot.name),
+        None => bot.name.clone(),
+    };
+    if bot.edited() {
+        text.push_str(" *");
+    }
+    if copy.latest > copy.base {
+        text.push_str(" (newer online)");
+    }
+    text
+}
+
+/// Redraws the team rows.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn redraw_team(
+    commands: &mut Commands,
+    state: &EditorState,
+    library: &BotLibrary,
+    online: &Online,
+    nodes: &mut Query<&mut Node, TeamNodes>,
+    info: Entity,
+    save_buttons: Entity,
+    conflict: Entity,
+    history: Entity,
+    save_label: Option<Mut<Text>>,
+) {
+    let team = state.team.team();
+    let shown = |on: bool| if on { Display::Flex } else { Display::None };
+    for (entity, display) in [
+        (info, shown(team.is_some())),
+        (conflict, shown(state.team.conflict.is_some())),
+        (history, shown(state.team.history.is_some())),
+    ] {
+        if let Ok(mut node) = nodes.get_mut(entity) {
+            node.display = display;
+        }
+    }
+
+    commands.entity(info).despawn_children();
+    if let Some(team) = team {
+        let syncing = if online.in_flight > 0 {
+            "   syncing..."
+        } else {
+            ""
+        };
+        let you = if state.team.my_name.is_empty() {
+            String::new()
+        } else {
+            format!(" - you are {}", state.team.my_name)
+        };
+        let teams = state.team.teams.clone();
+        let current = state.team.current;
+        let title = format!("Team {}{you}{syncing}", team.name);
+        commands.entity(info).with_children(|row| {
+            row.spawn(label(title, 14.0, Color::WHITE));
+            row.spawn(button(Action::Refresh, "Refresh", Color::WHITE));
+            row.spawn(button(Action::Leave, "Leave", Color::WHITE));
+            if teams.len() > 1 {
+                for (i, other) in teams.iter().enumerate() {
+                    if Some(i) != current {
+                        row.spawn(button(
+                            Action::SwitchTeam(i),
+                            format!("Switch to {}", other.name),
+                            DIM,
+                        ));
+                    }
+                }
+            }
+        });
+    }
+
+    let copy = selected_team_copy(state, library);
+    if let Some(mut text) = save_label {
+        text.0 = if copy.is_some() { "Note" } else { "Name" }.into();
+    }
+    commands.entity(save_buttons).despawn_children();
+    if team.is_some() {
+        let save = if copy.is_some() {
+            "Save to team"
+        } else {
+            "Save as team bot"
+        };
+        let has_copy = copy.is_some();
+        commands.entity(save_buttons).with_children(|row| {
+            row.spawn(button(Action::SaveTeam, save, Color::WHITE));
+            if has_copy {
+                row.spawn(button(Action::History, "History", Color::WHITE));
+            }
+        });
+    }
+
+    commands.entity(conflict).despawn_children();
+    if state.team.conflict.is_some() {
+        commands.entity(conflict).with_children(|row| {
+            row.spawn(button(Action::LoadTheirs, "Load theirs", Color::WHITE));
+            row.spawn(button(
+                Action::Overwrite,
+                "Overwrite with mine",
+                Color::WHITE,
+            ));
+        });
+    }
+
+    commands.entity(history).despawn_children();
+    if let Some((_, versions)) = &state.team.history {
+        let versions = versions.clone();
+        commands.entity(history).with_children(|list| {
+            list.spawn(row_node()).with_children(|row| {
+                let title = if versions.is_empty() {
+                    "History (loading...)"
+                } else {
+                    "History - click a version to load it"
+                };
+                row.spawn(label(title, 12.0, DIM));
+                row.spawn(button(Action::CloseHistory, "Close", Color::WHITE));
+            });
+            for version in versions.iter().take(8) {
+                let time = version
+                    .saved_at
+                    .get(..16)
+                    .unwrap_or(&version.saved_at)
+                    .replace('T', " ");
+                let note = version
+                    .note
+                    .as_deref()
+                    .map(|n| format!(" - {n}"))
+                    .unwrap_or_default();
+                list.spawn(button(
+                    Action::LoadVersion(version.version_id),
+                    format!(
+                        "v{}  {}  {time}{note}",
+                        version.version_id, version.saved_by_name
+                    ),
+                    Color::WHITE,
+                ));
+            }
+        });
+    }
+}
+
+/// The team rows whose display the redraw switches.
+pub(super) type TeamNodes = Or<(
+    With<JoinRow>,
+    With<TeamInfo>,
+    With<SaveRow>,
+    With<ConflictRow>,
+    With<HistoryList>,
+)>;

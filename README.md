@@ -64,7 +64,9 @@ and every move has `points` (its cells plus any pearl bonus) next to `size`.
 | --- | --- |
 | `crates/coral-rules` | Turn-based rules engine: board, pieces, legal moves, scores. No dependencies. |
 | `crates/coral-script` | Runs bots written in Python in the [Monty](https://github.com/pydantic/monty) sandbox. |
-| `crates/coral-view` | Bevy view: the reef under the sea, coral in each bot's colour, a panel per player. |
+| `crates/coral-view` | Bevy view: the reef under the sea, coral in each bot's colour, a panel per player, and the bot editor. |
+| `crates/coral-online` | Teams and saved bots in Supabase: anonymous sign-in, join codes, versions with conflict checks. |
+| `supabase/` | The database schema and access rules, with tests that run them in Docker. |
 | `src/main.rs` | The viewer: plays a game or a mini tournament between four bots and shows it. |
 | `bots/` | Example bots: `starter.py` (the template) and a ladder of five skill levels. |
 
@@ -79,8 +81,8 @@ and every move has `points` (its cells plus any pearl bonus) next to `size`.
 4. **View** (Bevy, done): the reef bed under water with coral pieces in each bot's colour, and on each
    side of the board that bot's name, score and remaining pieces. Step, play, pause and speed
    controls, and a final scoreboard.
-5. **Browser app, teams and bot editor:** join codes, saved bot versions and a code editor, reusing
-   the Aqua setup (Supabase free tier).
+5. **Bot editor and teams:** a code editor in the game (done), teams with join codes and saved bot
+   versions in Supabase (done), then co-editing with teammates over the arcade's multiplayer.
 6. **Hosting:** a static host or the Ryzome Arcade.
 
 ## Writing a bot
@@ -162,7 +164,51 @@ and turns that raise an error count as passes. `Tab` indents, a new line keeps t
 (one level more after a `:`), and clicking the reef leaves the editor so the replay keys work
 again. `--editor` starts with the editor open.
 
-Edits live in memory until you quit; saving bots and sharing them with a team come next.
+Edits to example bots live in memory until you quit. To keep bots, join a team.
+
+### Teams
+
+Type your team's join code and your name at the top of the editor, then **Join team**. No account
+is needed: the game signs in anonymously and remembers the device (natively in
+`~/.config/coral-clash/session.json`, in the browser in `localStorage`), so you stay in the team
+next time.
+
+- The team's bots appear under the example bots, labelled with their version (`reefer v3`).
+- **Save to team** saves the code as a new version, with an optional note. Every version is kept.
+- **Save as team bot**, on an example bot, makes a team copy named after the Name box.
+- If a teammate saved a newer version while you were editing, the save is refused, so nobody
+  overwrites work they have not seen. **Load theirs** takes their version; **Overwrite with mine**
+  saves yours on top (theirs stays in the history).
+- **Refresh** fetches teammates' saves. Bots you have not edited follow the latest version; edited
+  ones keep your edits and show `(newer online)`.
+- **History** lists the latest versions; click one to load it, then **Save to team** to make it the
+  latest again.
+- **Leave** leaves the team on this device.
+
+To try teamwork on one computer, run a second copy as another player:
+`CORAL_SESSION_FILE=/tmp/second.json cargo run --release -- --editor`.
+
+#### Organizer setup (once)
+
+The game uses the same free Supabase project as the Aqua game; its tables all start with `coral_`.
+
+1. If the project was paused (free projects pause after a week without use), restore it from the
+   Supabase dashboard.
+2. **Authentication > Sign In / Providers:** turn on **Allow anonymous sign-ins**. Under
+   **Authentication > Rate Limits**, raise the anonymous sign-ins limit (30 per hour per IP by
+   default) if a whole class will join from one network.
+3. **SQL Editor:** run `supabase/migrations/20261110000000_coral_teams_and_bots.sql`.
+4. Create each team and hand out its code:
+
+   ```sql
+   select * from public.coral_create_team('Les Coraux');   -- returns the join code, e.g. K7MP-2QXA
+   select public.coral_new_join_code('<team id>');         -- replaces a leaked code
+   ```
+
+Players can only see and change their own team's bots; nobody can create teams or change saved
+versions from the game. `supabase/tests/run.sh` checks these rules on a throwaway database in
+Docker, then runs the Rust client against PostgREST (the REST layer of Supabase) to check joining,
+saving, conflicts, history and leaving end to end.
 
 ## Example bots
 

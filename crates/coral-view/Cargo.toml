@@ -6,9 +6,14 @@ publish.workspace = true
 description = "Bevy view of Coral Clash games: the reef, the coral and each bot's pieces"
 
 [dependencies]
+async-channel = "2"
 bevy.workspace = true
+coral-online = { version = "0.1.0", path = "../coral-online" }
 coral-rules = { path = "../coral-rules" }
 coral-script = { path = "../coral-script" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 winit.workspace = true
+
+[dev-dependencies]
+coral-online = { path = "../coral-online" }

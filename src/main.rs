@@ -10,6 +10,10 @@
 //! on the command line, a code editor, seat buttons and a match runner. `--editor` starts with it
 //! open.
 //!
+//! In the editor, a team's join code gives access to the team's bots, saved online with every
+//! version kept. `CORAL_SESSION_FILE=other.json` runs a second copy as another player, to try
+//! teamwork on one computer.
+//!
 //! The standard reef is the 14-wide garden with rocks and pearls. `--garden` plays the 13-wide
 //! garden and `--plain` the 12-wide reef without rocks or pearls.
 //!
@@ -26,7 +30,7 @@ use coral_rules::{PLAYERS, PlayerId, Rules, RulesConfig};
 use coral_script::{Agreement, BotScript, play_game, run_tournament, seats_for};
 use coral_view::{
     BotEditorPlugin, BotLibrary, CoralViewPlugin, EditorStartsOpen, LibraryBot, OrbitCamera,
-    Replay, TournamentSummary,
+    Replay, SupabasePlugin, TournamentSummary,
 };
 
 const DEFAULT_BOTS: [&str; PLAYERS] = [
@@ -215,6 +219,9 @@ fn main() -> ExitCode {
         .insert_resource(EditorStartsOpen(options.editor))
         .add_plugins((CoralViewPlugin, BotEditorPlugin));
 
+    if options.screenshot.is_none() {
+        app.add_plugins(SupabasePlugin::default());
+    }
     if let Some(path) = options.screenshot {
         let (width, height) = SCREENSHOT_SIZE;
         let image = app

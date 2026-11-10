@@ -4,13 +4,17 @@
 mod camera;
 mod editor;
 mod hud;
+mod online;
 mod replay;
 mod scene;
 
 use bevy::prelude::*;
 
 pub use camera::OrbitCamera;
-pub use editor::{BotEditorPlugin, BotLibrary, EXAMPLE_BOTS, EditorStartsOpen, LibraryBot};
+pub use editor::{
+    BotEditorPlugin, BotLibrary, EXAMPLE_BOTS, EditorStartsOpen, LibraryBot, TeamCopy, TeamField,
+};
+pub use online::{Online, OnlineReply, OnlineRequest, SupabasePlugin};
 pub use replay::{Replay, SPEEDS, SidePanel, TournamentSummary, ViewInput};
 
 /// Shows the [`Replay`] resource, which must be inserted before the plugin runs.
