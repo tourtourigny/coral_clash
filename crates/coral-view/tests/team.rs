@@ -200,7 +200,8 @@ fn a_teammates_save_does_not_touch_local_edits() {
 fn an_example_bot_is_saved_as_a_new_team_bot() {
     let mut app = joined();
     press(&mut app, "basic_pearl_diver");
-    type_field(&mut app, TeamField::Note, "my bot");
+    type_field(&mut app, TeamField::BotName, "my bot");
+    press(&mut app, "Rename");
     press(&mut app, "Save as team bot");
     let sent = requests(&mut app);
     let [OnlineRequest::Create { team, name, code }] = &sent[..] else {
@@ -277,6 +278,39 @@ fn an_old_version_comes_back_from_the_history() {
     );
     assert_eq!(editor_text(&mut app), "v2 code");
     assert!(has_button(&mut app, "reefer v3 *"));
+}
+
+#[test]
+fn renaming_a_team_bot_renames_it_for_the_team() {
+    let mut app = joined();
+    press(&mut app, "reefer v3");
+    type_field(&mut app, TeamField::BotName, "reef king");
+    press(&mut app, "Rename");
+    assert_eq!(
+        requests(&mut app),
+        [OnlineRequest::Rename {
+            bot: "bot-1".into(),
+            name: "reef king".into()
+        }]
+    );
+    reply(
+        &mut app,
+        OnlineReply::Renamed {
+            bot: "bot-1".into(),
+            name: "Drifter".into(),
+            result: Err(Error::NameTaken),
+        },
+    );
+    assert!(has_button(&mut app, "reefer v3"));
+    reply(
+        &mut app,
+        OnlineReply::Renamed {
+            bot: "bot-1".into(),
+            name: "reef king".into(),
+            result: Ok(()),
+        },
+    );
+    assert!(has_button(&mut app, "reef king v3"));
 }
 
 #[test]

@@ -49,6 +49,7 @@ pub enum InputField {
     Code,
     Name,
     Note,
+    BotName,
 }
 
 /// What the text boxes held when a button was pressed.
@@ -57,6 +58,7 @@ pub(super) struct InputValues {
     pub code: String,
     pub name: String,
     pub note: String,
+    pub bot_name: String,
 }
 
 #[derive(Component)]
@@ -82,7 +84,7 @@ pub(super) struct HistoryList;
 
 const INPUT: Color = Color::srgb(0.01, 0.04, 0.08);
 
-fn input(field: InputField, width: f32, max: usize) -> impl Bundle {
+pub(super) fn input(field: InputField, width: f32, max: usize, text: &str) -> impl Bundle {
     (
         Node {
             width: px(width),
@@ -94,13 +96,14 @@ fn input(field: InputField, width: f32, max: usize) -> impl Bundle {
         children![(
             EditableText {
                 max_characters: Some(max),
-                ..EditableText::new("")
+                ..EditableText::new(text)
             },
             TextFont {
                 font_size: FontSize::Px(13.0),
                 ..default()
             },
             TextColor(Color::WHITE),
+            super::cursor_style(),
             Node {
                 width: percent(100),
                 ..default()
@@ -124,9 +127,9 @@ fn row() -> Node {
 pub(super) fn spawn_team_rows(panel: &mut ChildSpawnerCommands) {
     panel.spawn((row(), JoinRow)).with_children(|row| {
         row.spawn(label("Team code", 13.0, DIM));
-        row.spawn(input(InputField::Code, 110.0, 12));
+        row.spawn(input(InputField::Code, 110.0, 12, ""));
         row.spawn(label("Your name", 13.0, DIM));
-        row.spawn(input(InputField::Name, 130.0, 40));
+        row.spawn(input(InputField::Name, 130.0, 40, ""));
         row.spawn(button(Action::Join, "Join team", Color::WHITE));
     });
     panel.spawn((row(), TeamInfo));
@@ -149,7 +152,7 @@ pub(super) fn spawn_history(panel: &mut ChildSpawnerCommands) {
 pub(super) fn spawn_save_rows(panel: &mut ChildSpawnerCommands) {
     panel.spawn((row(), SaveRow)).with_children(|row| {
         row.spawn((label("Note", 13.0, DIM), SaveLabel));
-        row.spawn(input(InputField::Note, 220.0, 60));
+        row.spawn(input(InputField::Note, 220.0, 60, ""));
         row.spawn((row_node(), SaveButtons));
     });
     panel.spawn((row(), ConflictRow));
@@ -227,13 +230,12 @@ pub(super) fn apply_team(
                     state.info("Saving...");
                 }
                 None => {
-                    let name = if note.is_empty() { &bot.name } else { note };
                     online.send(OnlineRequest::Create {
                         team,
-                        name: name.to_string(),
+                        name: bot.name.clone(),
                         code: bot.source.clone(),
                     });
-                    state.info(format!("Saving as the team bot {name}..."));
+                    state.info(format!("Saving {} as a team bot...", bot.name));
                 }
             }
         }
@@ -414,7 +416,7 @@ fn handle_reply(
             });
             let original = library.bots[from].original.clone();
             library.bots[from].source = original;
-            state.selected = library.bots.len() - 1;
+            state.select(library.bots.len() - 1, library);
             for seat in &mut library.seats {
                 if *seat == from {
                     *seat = state.selected;
@@ -479,10 +481,23 @@ fn handle_reply(
         } => {
             if let Some(i) = find_team_bot(library, &bot) {
                 library.bots[i].source = code;
-                state.selected = i;
+                state.select(i, library);
                 state.info(format!(
                     "Version {version} is in the editor. Save to team to make it the latest."
                 ));
+            }
+        }
+        OnlineReply::Renamed {
+            bot,
+            name,
+            result: Ok(()),
+        } => {
+            if let Some(i) = find_team_bot(library, &bot) {
+                let old = std::mem::replace(&mut library.bots[i].name, name.clone());
+                if i == state.selected {
+                    state.name_box = Some(name.clone());
+                }
+                state.info(format!("Renamed {old} to {name} for your team."));
             }
         }
         OnlineReply::Teams(Err(e))
@@ -492,9 +507,10 @@ fn handle_reply(
         | OnlineReply::Created { result: Err(e), .. }
         | OnlineReply::Saved { result: Err(e), .. }
         | OnlineReply::History { result: Err(e), .. }
-        | OnlineReply::Version { result: Err(e), .. } => {
+        | OnlineReply::Version { result: Err(e), .. }
+        | OnlineReply::Renamed { result: Err(e), .. } => {
             let hint = match e {
-                Error::NameTaken => " Type another name in the Name box.",
+                Error::NameTaken => " Type another name in the Bot name box.",
                 _ => "",
             };
             state.error(format!("{e}.{hint}"));
@@ -578,7 +594,7 @@ pub(super) fn redraw_team(
 
     let copy = selected_team_copy(state, library);
     if let Some(mut text) = save_label {
-        text.0 = if copy.is_some() { "Note" } else { "Name" }.into();
+        text.0 = "Note".into();
     }
     commands.entity(save_buttons).despawn_children();
     if team.is_some() {

@@ -57,7 +57,7 @@ impl Replay {
             states,
             cursor: 0,
             playing: true,
-            speed: SPEEDS[1],
+            speed: SPEEDS[0],
             timer: 0.0,
             tournament: None,
         }

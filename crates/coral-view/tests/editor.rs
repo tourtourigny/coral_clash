@@ -86,3 +86,67 @@ fn new_lines_keep_python_indentation() {
         .to_string();
     assert_eq!(text, "def decide(state):\n    ");
 }
+
+#[test]
+fn new_bots_start_from_the_template_and_clones_copy_the_edits() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    press(&mut app, "New bot");
+    assert!(common::has_button(&mut app, "my_bot"));
+    assert!(common::editor_text(&mut app).contains("def decide"));
+
+    press(&mut app, "level2_brute");
+    type_code(&mut app, "edited brute");
+    press(&mut app, "Clone");
+    assert!(common::has_button(&mut app, "level2_brute_copy"));
+    assert_eq!(common::editor_text(&mut app), "edited brute");
+    press(&mut app, "Clone");
+    assert!(common::has_button(&mut app, "level2_brute_copy_copy"));
+}
+
+#[test]
+fn bots_are_renamed_from_the_bot_name_box() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    press(&mut app, "New bot");
+    common::type_field(&mut app, TeamField::BotName, "coral queen");
+    press(&mut app, "Rename");
+    assert!(common::has_button(&mut app, "coral queen"));
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|t| t == "Editing coral queen.py")
+    );
+
+    common::type_field(&mut app, TeamField::BotName, "level1_drifter");
+    press(&mut app, "Rename");
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|t| t == "A bot is already called level1_drifter.")
+    );
+
+    press(&mut app, "level2_brute");
+    let world = app.world_mut();
+    let mut fields = world.query::<(&EditableText, &TeamField)>();
+    let shown = fields
+        .iter(world)
+        .find(|(_, f)| **f == TeamField::BotName)
+        .map(|(t, _)| t.editor().raw_text().to_string());
+    assert_eq!(shown.as_deref(), Some("level2_brute"));
+}
+
+#[test]
+fn every_text_box_has_a_visible_cursor_and_replays_start_at_normal_speed() {
+    let mut app = app();
+    let world = app.world_mut();
+    let mut boxes = world.query::<(&EditableText, Option<&bevy::text::TextCursorStyle>)>();
+    let styles: Vec<_> = boxes.iter(world).map(|(_, style)| style.copied()).collect();
+    assert!(styles.len() >= 5, "{}", styles.len());
+    assert!(
+        styles
+            .iter()
+            .all(|s| s.is_some_and(|s| s.color.luminance() > 0.5))
+    );
+    assert_eq!(app.world().resource::<Replay>().speed, 1.0);
+}

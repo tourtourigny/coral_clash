@@ -6,7 +6,7 @@ mod team;
 
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
-use bevy::text::{EditableText, TextEdit};
+use bevy::text::{EditableText, TextCursorStyle, TextEdit};
 use bevy::window::PrimaryWindow;
 use coral_rules::{PLAYERS, PlayerId};
 use coral_script::{BotScript, play_game, seats_for};
@@ -45,6 +45,19 @@ pub const EXAMPLE_BOTS: [(&str, &str); 3] = [
         include_str!("../../../../bots/basic_pearl_diver.py"),
     ),
 ];
+
+/// The code a new bot starts from.
+const NEW_BOT_TEMPLATE: &str = include_str!("../../../../bots/starter.py");
+
+/// A cursor and selection that show up on the editor's dark backgrounds.
+fn cursor_style() -> TextCursorStyle {
+    TextCursorStyle {
+        color: Color::srgb(0.95, 0.85, 0.4),
+        selection_color: Color::srgba(0.3, 0.55, 0.85, 0.6),
+        unfocused_selection_color: Color::NONE,
+        selected_text_color: None,
+    }
+}
 
 /// One bot in the editor: the code it started with and the code as edited.
 #[derive(Clone, Debug)]
@@ -115,9 +128,17 @@ struct EditorState {
     /// The bot list, seats or status changed and need redrawing.
     dirty: bool,
     team: TeamState,
+    /// Text to put in the bot name box (after the selection or a name changed).
+    name_box: Option<String>,
 }
 
 impl EditorState {
+    /// Selects bot `i` and shows its name in the bot name box.
+    fn select(&mut self, i: usize, library: &BotLibrary) {
+        self.selected = i;
+        self.name_box = Some(library.bots[i].name.clone());
+    }
+
     fn info(&mut self, message: impl Into<String>) {
         self.status = message.into();
         self.status_is_error = false;
@@ -150,7 +171,8 @@ fn remove_bots(
     for seat in &mut library.seats {
         *seat = new_index[*seat].unwrap_or(0);
     }
-    state.selected = new_index[state.selected].unwrap_or(0);
+    let selected = new_index[state.selected].unwrap_or(0);
+    state.select(selected, library);
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -171,6 +193,21 @@ enum Action {
     LoadVersion(i64),
     LoadTheirs,
     Overwrite,
+    NewBot,
+    Clone,
+    Rename,
+}
+
+/// `base`, or `base_2`, `base_3`... whichever no bot is called yet.
+fn unique_name(library: &BotLibrary, base: &str) -> String {
+    let taken = |name: &str| library.bots.iter().any(|b| b.name == name);
+    if !taken(base) {
+        return base.to_string();
+    }
+    (2..)
+        .map(|n| format!("{base}_{n}"))
+        .find(|name| !taken(name))
+        .expect("a free name")
 }
 
 /// Buttons whose interaction changed this frame.
@@ -229,6 +266,7 @@ impl Plugin for BotEditorPlugin {
             seed: 1,
             dirty: true,
             team: TeamState::default(),
+            name_box: None,
         })
         .init_resource::<Online>()
         .add_systems(Startup, spawn_editor)
@@ -339,6 +377,19 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                 },
                 BotList,
             ));
+            panel
+                .spawn(Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(label("Bot name", 13.0, DIM));
+                    row.spawn(team::input(InputField::BotName, 170.0, 40, &selected.name));
+                    row.spawn(button(Action::Rename, "Rename", Color::WHITE));
+                    row.spawn(button(Action::NewBot, "New bot", Color::WHITE));
+                    row.spawn(button(Action::Clone, "Clone", Color::WHITE));
+                });
             team::spawn_history(panel);
             panel.spawn((label("", 14.0, Color::WHITE), EditorTitle));
             panel
@@ -363,6 +414,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                         ..default()
                     },
                     TextColor(Color::srgb(0.85, 0.93, 0.97)),
+                    cursor_style(),
                     Node {
                         width: percent(100),
                         height: percent(100),
@@ -477,8 +529,48 @@ fn apply(
         Action::Open => state.open = true,
         Action::Close => state.open = false,
         Action::Select(i) => {
-            state.selected = i;
+            state.select(i, library);
             load_into_editor(&library.bots[i].source, editors);
+        }
+        Action::NewBot => {
+            let name = unique_name(library, "my_bot");
+            library
+                .bots
+                .push(LibraryBot::new(name.clone(), NEW_BOT_TEMPLATE));
+            state.select(library.bots.len() - 1, library);
+            load_into_editor(NEW_BOT_TEMPLATE, editors);
+            state.info(format!(
+                "Created {name} from the template. Rename it in the Bot name box."
+            ));
+        }
+        Action::Clone => {
+            let from = &library.bots[state.selected];
+            let name = unique_name(library, &format!("{}_copy", from.name));
+            let source = from.source.clone();
+            let from_name = from.name.clone();
+            library.bots.push(LibraryBot::new(name.clone(), source));
+            state.select(library.bots.len() - 1, library);
+            state.info(format!("{name} is a copy of {from_name}."));
+        }
+        Action::Rename => {
+            let wanted = inputs.bot_name.trim().to_string();
+            let bot = &library.bots[state.selected];
+            if wanted.is_empty() {
+                state.error("Type the new name in the Bot name box first.");
+            } else if wanted == bot.name {
+                state.info("That is already its name.");
+            } else if let Some(copy) = &bot.team {
+                online.send(crate::online::OnlineRequest::Rename {
+                    bot: copy.bot_id.clone(),
+                    name: wanted.clone(),
+                });
+                state.info(format!("Renaming to {wanted}..."));
+            } else if library.bots.iter().any(|b| b.name == wanted) {
+                state.error(format!("A bot is already called {wanted}."));
+            } else {
+                let old = std::mem::replace(&mut library.bots[state.selected].name, wanted.clone());
+                state.info(format!("Renamed {old} to {wanted}."));
+            }
         }
         Action::Seat(seat) => library.seats[seat] = state.selected,
         Action::Revert => {
@@ -505,6 +597,13 @@ fn read_inputs(
         match field {
             InputField::Code => values.code = value,
             InputField::Name => values.name = value,
+            InputField::BotName => {
+                values.bot_name = value;
+                if let Some(name) = state.name_box.take() {
+                    text.queue_edit(TextEdit::SelectAll);
+                    text.queue_edit(TextEdit::Insert(name.into()));
+                }
+            }
             InputField::Note => {
                 values.note = value;
                 if state.team.clear_note {

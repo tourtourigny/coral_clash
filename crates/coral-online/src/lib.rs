@@ -414,6 +414,18 @@ impl Client {
         .await
     }
 
+    /// Renames a team bot. Fails with [`Error::NameTaken`] if the team has a bot with that name.
+    pub async fn rename_bot(&self, bot_id: &str, name: &str) -> Result<()> {
+        let _: Value = self
+            .rest(
+                ehttp::Method::PATCH,
+                &format!("coral_bots?id=eq.{bot_id}"),
+                Some(json!({ "name": name })),
+            )
+            .await?;
+        Ok(())
+    }
+
     /// Saves `code` as a new version of the bot. `base_version` is the version the code was
     /// edited from; pass the latest version to overwrite after a [`Error::Conflict`].
     pub async fn save_bot(

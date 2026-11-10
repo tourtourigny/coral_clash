@@ -102,6 +102,20 @@ fn two_teammates_share_bots_without_overwriting_each_other() {
         let bots = finn.team_bots(&team.id).await.unwrap();
         assert_eq!(bots[3].code.as_deref(), Some("v3 by Erin"));
 
+        finn.rename_bot(&created.bot_id, "reef king").await.unwrap();
+        assert_eq!(
+            finn.rename_bot(&created.bot_id, "Drifter").await,
+            Err(Error::NameTaken)
+        );
+        let names: Vec<String> = erin
+            .team_bots(&team.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|b| b.name)
+            .collect();
+        assert!(names.contains(&"reef king".to_string()), "{names:?}");
+
         finn.leave_team(&team.id).await.unwrap();
         assert!(finn.my_teams().await.unwrap().is_empty());
         assert!(finn.team_bots(&team.id).await.unwrap().is_empty());

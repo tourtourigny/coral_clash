@@ -39,6 +39,10 @@ pub enum OnlineRequest {
         bot: String,
         version: i64,
     },
+    Rename {
+        bot: String,
+        name: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -72,6 +76,11 @@ pub enum OnlineReply {
         bot: String,
         version: i64,
         result: Result<String>,
+    },
+    Renamed {
+        bot: String,
+        name: String,
+        result: Result<()>,
     },
 }
 
@@ -200,6 +209,10 @@ async fn answer(client: &Client, request: OnlineRequest) -> OnlineReply {
         OnlineRequest::History { bot } => {
             let result = client.history(&bot).await;
             OnlineReply::History { bot, result }
+        }
+        OnlineRequest::Rename { bot, name } => {
+            let result = client.rename_bot(&bot, &name).await;
+            OnlineReply::Renamed { bot, name, result }
         }
         OnlineRequest::Version { bot, version } => {
             let result = client.version_code(version).await;
