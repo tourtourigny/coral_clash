@@ -77,6 +77,7 @@ def decide(state):
 | `apply(state, move)` | A new state with `move` (or `PASS`) played by the player whose turn it is. `state` is unchanged. |
 | `growth_cells(state, seat=None)` | Empty cells where that seat's coral can grow next. |
 | `placeable_pieces(state, seat=None)` | Names of that seat's remaining pieces that still fit somewhere. |
+| `playout(state, policy="biggest")` | Plays the rest of the game quickly and returns the final scores. Players place a random legal piece (`"random"`) or a random one of their biggest pieces that fit (`"biggest"`). Up to 3000 per turn. |
 
 | Value | Fields |
 | --- | --- |
@@ -130,6 +131,17 @@ copies of the level below over every seating (a test checks this):
 | `level3_blocker.py` | Weighs cells covered, its own room to grow and the room it takes from others. | 23.2 vs 20.4 |
 | `level4_grower.py` | Biggest piece first, placed where it leaves the most room to grow. | 26.3 vs 22.4 |
 | `level5_strategist.py` | Grower that looks ahead: lets the next three players answer, then counts its room. | 25.5 vs 22.4 |
+
+Three more bots try other ways of thinking rather than more of the same greed:
+
+| Bot | Idea | vs three Blockers | vs three Drifters |
+| --- | --- | --- | --- |
+| `alt_montecarlo.py` (Tidecaster) | Monte Carlo: plays each shortlisted move out 25 times with `playout` and keeps the best average result. | +2.1 | +13.8 |
+| `alt_paranoid.py` (Urchin) | Paranoid lookahead: lets the next three players make the reply that hurts it most, then judges what is left. | +0.6 | +12.4 |
+| `alt_territory.py` (Cartographer) | Territory: counts the open water it reaches before anyone else. | +3.0 | +11.3 |
+
+Each has knobs to explore at the top of its file (candidates, playouts, policy, weights). The
+Monte Carlo bot gains from 10 to 25 playouts per move, then levels off.
 
 Blocking ranks below growing: in a four-player game, cutting off one opponent also helps the other
 two. Looking ahead at how the others will answer is what lifts the Strategist above the Grower.

@@ -45,4 +45,11 @@ def placeable_pieces(state, seat=None):
     return _placeable(state.id, _seat(state, seat))
 
 
+def playout(state, policy="biggest"):
+    """Plays the rest of the game quickly and returns every seat's final score. Each player
+    places a random legal piece ("random") or a random one of its biggest pieces that fit
+    ("biggest"). Each call is a different random game; up to 3000 calls per turn."""
+    return _playout(state.id, policy)
+
+
 PIECES = _pieces()

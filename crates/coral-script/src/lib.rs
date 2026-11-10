@@ -41,7 +41,8 @@ except NameError:
 (__name, __color)
 ";
 const SCRIPT_NAME: &str = "bot.py";
-const HOST_FUNCTIONS: [&str; 7] = [
+const HOST_FUNCTIONS: [&str; 8] = [
+    "_playout",
     "_board",
     "_legal_moves",
     "_scores",
@@ -69,6 +70,9 @@ pub struct ScriptLimits {
     pub max_host_calls: usize,
     /// States a decision may create with `apply`.
     pub max_states: usize,
+    /// Games a decision may play out with `playout`. Playouts run on the host, outside the
+    /// script's time limit, so they need their own cap.
+    pub max_playouts: usize,
     pub max_output_bytes: usize,
 }
 
@@ -79,6 +83,7 @@ impl Default for ScriptLimits {
             max_recursion_depth: 200,
             max_host_calls: 200_000,
             max_states: 50_000,
+            max_playouts: 3_000,
             max_output_bytes: 8 * 1024,
         }
     }
@@ -222,7 +227,7 @@ impl BotScript {
             limits,
             lines,
         };
-        let mut host = Host::new(rules, rules.initial_state(), PlayerId(0), None);
+        let mut host = Host::new(rules, rules.initial_state(), PlayerId(0), None, seed);
         let mut output = String::new();
         let value = script
             .execute(&info_runner, &mut host, MontyObject::none(), &mut output, 0)
@@ -251,7 +256,13 @@ impl BotScript {
                 error: None,
             };
         }
-        let mut host = Host::new(rules, state.clone(), seat, Some(seats.clone()));
+        let mut host = Host::new(
+            rules,
+            state.clone(),
+            seat,
+            Some(seats.clone()),
+            self.seed ^ (u64::from(state.turn) << 32),
+        );
         let root = host.state_object(0, Some(self.memory.clone()));
         let mut output = String::new();
         let runner = self.runner.clone();
@@ -374,6 +385,9 @@ struct Host<'a> {
     states: Vec<GameState>,
     me: PlayerId,
     seats: Option<[Seat; PLAYERS]>,
+    /// Drives `playout`, seeded per bot and turn so games replay exactly.
+    random: u64,
+    playouts: usize,
 }
 
 impl<'a> Host<'a> {
@@ -382,13 +396,47 @@ impl<'a> Host<'a> {
         state: GameState,
         me: PlayerId,
         seats: Option<[Seat; PLAYERS]>,
+        seed: u64,
     ) -> Self {
         Self {
             rules,
             states: vec![state],
             me,
             seats,
+            random: seed,
+            playouts: 0,
         }
+    }
+
+    fn below(&mut self, bound: usize) -> usize {
+        self.random = self.random.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.random;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) % bound as u64) as usize
+    }
+
+    /// Plays `state` to the end with a simple policy and returns the final scores.
+    fn playout(&mut self, state: &GameState, biggest_only: bool) -> [u32; PLAYERS] {
+        let rules = self.rules;
+        let mut state = state.clone();
+        while !state.is_over() {
+            let mut moves = rules.legal_moves(&state);
+            if biggest_only {
+                let biggest = moves
+                    .iter()
+                    .map(|m| rules.pieces[usize::from(m.piece)].size)
+                    .max();
+                moves.retain(|m| Some(rules.pieces[usize::from(m.piece)].size) == biggest);
+            }
+            let mv = if moves.is_empty() {
+                Move::Pass
+            } else {
+                Move::Place(moves[self.below(moves.len())])
+            };
+            state = rules.apply(&state, mv).expect("legal move");
+        }
+        rules.scores(&state)
     }
 
     fn state_object(&self, id: usize, memory: Option<MontyObject>) -> MontyObject {
@@ -420,6 +468,28 @@ impl<'a> Host<'a> {
             .and_then(|a| a.as_int())
             .filter(|s| (0..PLAYERS as i64).contains(s))
             .map(|s| PlayerId(s as u8));
+        if name == "_playout" {
+            if self.playouts >= limits.max_playouts {
+                return error(
+                    ExcType::RuntimeError,
+                    &format!("at most {} playouts per turn", limits.max_playouts),
+                );
+            }
+            let biggest_only = match args.arg(1).and_then(|a| a.as_str()) {
+                Some("random") => false,
+                Some("biggest") => true,
+                _ => {
+                    return error(
+                        ExcType::ValueError,
+                        "playout policy must be \"random\" or \"biggest\"",
+                    );
+                }
+            };
+            self.playouts += 1;
+            let state = self.states[id].clone();
+            let scores = self.playout(&state, biggest_only);
+            return MontyObject::list(scores.map(|s| MontyObject::int(i64::from(s)))).into();
+        }
         let state = &self.states[id];
         match name {
             "_board" => values::board(rules, state).into(),

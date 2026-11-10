@@ -233,3 +233,54 @@ fn bots_play_whole_games_without_errors_and_replay_identically() {
         "same bots and seeds give the same game"
     );
 }
+
+#[test]
+fn playouts_finish_the_game_from_the_current_position() {
+    let decision = first_decision(
+        r#"
+def decide(state):
+    after = apply(state, legal_moves(state)[0])
+    now = scores(after)
+    for policy in ["random", "biggest"]:
+        final = playout(after, policy)
+        print(len(final), all([final[s] >= now[s] for s in range(4)]), sum(final) <= 112)
+    return PASS
+"#,
+    );
+    assert_eq!(decision.error, None);
+    assert_eq!(decision.output, "4 True True\n4 True True\n");
+
+    let bad = first_decision("def decide(state):\n    playout(state, 'clever')\n");
+    assert!(bad.error.unwrap().message.contains("policy"));
+}
+
+#[test]
+fn playouts_are_capped_per_turn() {
+    let rules = rules();
+    let limits = ScriptLimits {
+        max_playouts: 5,
+        ..ScriptLimits::default()
+    };
+    let mut script = BotScript::compile_with_limits(
+        &rules,
+        "def decide(state):\n    for i in range(6):\n        playout(state)\n",
+        1,
+        limits,
+    )
+    .unwrap();
+    let decision = script.decide(&rules, &rules.initial_state(), PlayerId(0), &plain_seats());
+    let error = decision.error.expect("the sixth playout is refused");
+    assert!(error.message.contains("at most 5 playouts"), "{error}");
+    assert_eq!(error.line, Some(3));
+}
+
+#[test]
+fn a_monte_carlo_bot_replays_identically_from_its_seed() {
+    let rules = rules();
+    let source = include_str!("../../../bots/alt_montecarlo.py");
+    let play = || {
+        let mut bots = [source, STARTER, source, STARTER].map(|s| bot(&rules, s));
+        play_game(&rules, &mut bots).0
+    };
+    assert_eq!(play(), play());
+}
