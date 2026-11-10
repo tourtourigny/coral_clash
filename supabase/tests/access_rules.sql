@@ -39,11 +39,14 @@ do $$
 begin
     assert (select count(*) from public.coral_teams) = 1, 'Bob sees only his team';
     assert (select name from public.coral_teams) = 'Urchins', 'Bob sees Urchins';
-    assert (select count(*) from public.coral_bots) = 0, 'Bob cannot see Corals bots';
-    assert (select count(*) from public.coral_bot_versions) = 0, 'Bob cannot see Corals code';
+    assert (select count(*) from public.coral_bots) = 3, 'Bob sees only the Urchins bots';
+    assert (select count(*) from public.coral_bots where name = 'reefer') = 0,
+        'Bob cannot see Corals bots';
+    assert (select count(*) from public.coral_bot_versions) = 3, 'Bob cannot see Corals code';
     assert (select count(*) from public.coral_team_members) = 1, 'Bob sees only Urchins members';
-    assert (select count(*) from public.coral_team_bots((select bot_id from alice_bot) )) = 0,
-        'team_bots of a foreign team id is empty';
+    assert (select count(*) from public.coral_team_bots(
+            (select team_id from public.coral_bots where false))) = 0,
+        'team_bots of no team is empty';
     assert (select count(*) from public.coral_bot_history((select bot_id from alice_bot))) = 0,
         'history of a foreign bot is empty';
     begin
@@ -94,13 +97,13 @@ begin
     exception when sqlstate 'PT409' then null;
     end;
     select version_id into latest from public.coral_team_bots(
-        (select id from public.coral_teams));
+        (select id from public.coral_teams)) where name = 'reefer';
     perform public.coral_save_bot((select bot_id from alice_bot), latest, 'v3 by Alice');
 
-    assert (select code from public.coral_team_bots((select id from public.coral_teams)))
-        = 'v3 by Alice', 'team_bots shows the latest code';
-    assert (select saved_by_name from public.coral_team_bots((select id from public.coral_teams)))
-        = 'Alice', 'team_bots names the saver';
+    assert (select code from public.coral_team_bots((select id from public.coral_teams))
+            where name = 'reefer') = 'v3 by Alice', 'team_bots shows the latest code';
+    assert (select saved_by_name from public.coral_team_bots((select id from public.coral_teams))
+            where name = 'reefer') = 'Alice', 'team_bots names the saver';
     assert (select array_agg(saved_by_name order by version_id)
             from public.coral_bot_history((select bot_id from alice_bot)))
         = array['Alice', 'Dave', 'Alice'], 'history lists every save, oldest last';
@@ -119,6 +122,47 @@ begin
     end;
 end $$;
 reset role;
+
+-- Every team has its own copies of the three basic bots, saved by Coral Clash as "original".
+-- Alice changes the Corals Drifter; the Urchins Drifter and the original are untouched.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+do $$
+declare
+    drifter record;
+begin
+    assert (select array_agg(name order by name)
+            from public.coral_team_bots((select id from public.coral_teams))
+            where name <> 'reefer') = array['Brute', 'Drifter', 'Pearl Diver'],
+        'Corals start with the three basic bots';
+    select * into drifter from public.coral_team_bots((select id from public.coral_teams))
+    where name = 'Drifter';
+    assert drifter.saved_by_name = 'Coral Clash', 'the originals are saved by Coral Clash';
+    assert drifter.code like '%NAME = "Drifter"%', 'the copy has the Drifter code';
+    assert (select note from public.coral_bot_history(drifter.bot_id)) = 'original',
+        'the copy is noted as the original';
+    perform public.coral_save_bot(drifter.bot_id, drifter.version_id, 'Corals drifter');
+    begin
+        perform count(*) from private.coral_default_bots;
+        assert false, 'players cannot read the originals table';
+    exception when insufficient_privilege then null;
+    end;
+end $$;
+reset role;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$
+begin
+    assert (select code from public.coral_team_bots((select id from public.coral_teams))
+            where name = 'Drifter') like '%NAME = "Drifter"%',
+        'the Urchins Drifter is still the original';
+end $$;
+reset role;
+do $$
+begin
+    assert (select code from private.coral_default_bots where name = 'Drifter')
+        like '%NAME = "Drifter"%', 'the original is unchanged';
+    assert (select count(distinct b.id) from public.coral_bots b where b.name = 'Drifter') =
+        (select count(*) from public.coral_teams), 'each team has its own Drifter';
+end $$;
 
 -- Carol has joined nothing and sees nothing; signed-out visitors have no access at all.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');

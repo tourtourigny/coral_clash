@@ -51,10 +51,18 @@ fn two_teammates_share_bots_without_overwriting_each_other() {
 
         finn.join_team(&code, "Finn").await.unwrap();
         let bots = finn.team_bots(&team.id).await.unwrap();
-        assert_eq!(bots.len(), 1);
-        assert_eq!(bots[0].version_id, Some(created.version_id));
-        assert_eq!(bots[0].code.as_deref(), Some("v1"));
-        assert_eq!(bots[0].saved_by_name.as_deref(), Some("Erin"));
+        let names: Vec<&str> = bots.iter().map(|b| b.name.as_str()).collect();
+        assert_eq!(names, ["Brute", "Drifter", "Pearl Diver", "reefer"]);
+        let drifter = &bots[1];
+        assert_eq!(drifter.saved_by_name.as_deref(), Some("Coral Clash"));
+        assert_eq!(
+            drifter.code.as_deref(),
+            Some(include_str!("../../../bots/level1_drifter.py"))
+        );
+        let reefer = &bots[3];
+        assert_eq!(reefer.version_id, Some(created.version_id));
+        assert_eq!(reefer.code.as_deref(), Some("v1"));
+        assert_eq!(reefer.saved_by_name.as_deref(), Some("Erin"));
 
         // Both edit version 1; Finn saves first, so Erin's save is refused.
         let finns = finn
@@ -92,7 +100,7 @@ fn two_teammates_share_bots_without_overwriting_each_other() {
             .await
             .unwrap();
         let bots = finn.team_bots(&team.id).await.unwrap();
-        assert_eq!(bots[0].code.as_deref(), Some("v3 by Erin"));
+        assert_eq!(bots[3].code.as_deref(), Some("v3 by Erin"));
 
         finn.leave_team(&team.id).await.unwrap();
         assert!(finn.my_teams().await.unwrap().is_empty());

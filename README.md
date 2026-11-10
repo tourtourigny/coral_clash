@@ -197,13 +197,21 @@ The game uses the same free Supabase project as the Aqua game; its tables all st
 2. **Authentication > Sign In / Providers:** turn on **Allow anonymous sign-ins**. Under
    **Authentication > Rate Limits**, raise the anonymous sign-ins limit (30 per hour per IP by
    default) if a whole class will join from one network.
-3. **SQL Editor:** run `supabase/migrations/20261110000000_coral_teams_and_bots.sql`.
+3. **SQL Editor:** run the files in `supabase/migrations/` in order:
+   `20261110000000_coral_teams_and_bots.sql`, then `20261110010000_coral_default_bots.sql`.
 4. Create each team and hand out its code:
 
    ```sql
    select * from public.coral_create_team('Les Coraux');   -- returns the join code, e.g. K7MP-2QXA
    select public.coral_new_join_code('<team id>');         -- replaces a leaked code
    ```
+
+Every team starts with its own copy of the three basic bots (Drifter, Brute and Pearl Diver) as
+team bots at version 1, shown as saved by "Coral Clash". Teams change their copies freely; the
+originals and other teams' copies stay as they are. Teams created before the second file ran get
+their copies when it runs. After changing one of those bots in `bots/`, run
+`supabase/generate_default_bots.sh` and apply the regenerated file again: teams created from then
+on get the new code, and existing copies are left alone.
 
 Players can only see and change their own team's bots; nobody can create teams or change saved
 versions from the game. `supabase/tests/run.sh` checks these rules on a throwaway database in

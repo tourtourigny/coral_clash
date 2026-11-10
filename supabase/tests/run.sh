@@ -20,10 +20,29 @@ until docker exec "$db" pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1; do 
 export PGPASSWORD=test
 psql=(psql -h 127.0.0.1 -p "$port" -U postgres -q -v ON_ERROR_STOP=1)
 "${psql[@]}" -f supabase_shim.sql
-for migration in ../migrations/*.sql; do
+# A team created before the default bots existed, to check it gets them when that migration runs.
+migrations=(../migrations/*.sql)
+"${psql[@]}" -f "${migrations[0]}"
+"${psql[@]}" -c "select public.coral_create_team('Early')" >/dev/null
+for migration in "${migrations[@]:1}"; do
     "${psql[@]}" -f "$migration"
 done
+early=$("${psql[@]}" -At -c "select string_agg(b.name, ',' order by b.name) from public.coral_bots b
+    join public.coral_teams t on t.id = b.team_id where t.name = 'Early'")
+[[ "$early" == "Brute,Drifter,Pearl Diver" ]] || { echo "Early team bots: $early" >&2; exit 1; }
 "${psql[@]}" -f access_rules.sql | tail -3
+
+# The originals in the database are exactly the files in bots/, and the migration is up to date.
+for entry in "Drifter:level1_drifter" "Brute:level2_brute" "Pearl Diver:basic_pearl_diver"; do
+    "${psql[@]}" -At -c "select code from private.coral_default_bots where name = '${entry%%:*}'" \
+        | diff - <(cat "../../bots/${entry#*:}.py"; echo) >/dev/null \
+        || { echo "the ${entry%%:*} original differs from bots/${entry#*:}.py" >&2; exit 1; }
+done
+regenerated=$(mktemp)
+../generate_default_bots.sh "$regenerated" >/dev/null
+diff -q "$regenerated" ../migrations/20261110010000_coral_default_bots.sql >/dev/null \
+    || { echo "run supabase/generate_default_bots.sh: the default bots migration is out of date" >&2; exit 1; }
+echo "default bots match bots/"
 
 # Two fresh players and a team for the client test.
 erin=00000000-0000-0000-0000-0000000000e1
