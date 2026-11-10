@@ -45,6 +45,9 @@ pub struct RulesConfig {
     pub pieces: Vec<PieceDef>,
     /// The game ends after this many full rounds in which nobody placed a piece.
     pub stall_rounds: u32,
+    /// Which seats take part. A seat that does not play is skipped in turn order and its start
+    /// cell is free for anyone.
+    pub seats: [bool; PLAYERS],
 }
 
 impl Default for RulesConfig {
@@ -66,6 +69,16 @@ impl RulesConfig {
             start,
             pieces: standard_pieces(),
             stall_rounds: 3,
+            seats: [true; PLAYERS],
+        }
+    }
+
+    /// A two-player game on a round board `width` cells across: seats 0 and 2 play, starting on
+    /// opposite ends of a diagonal.
+    pub fn two_player(width: u8) -> Self {
+        Self {
+            seats: [true, false, true, false],
+            ..Self::sized(width, StartLayout::Diagonal)
         }
     }
 }
@@ -111,6 +124,8 @@ pub struct Board {
     on_board: Vec<bool>,
     /// The cell each player's first piece must cover, by [`PlayerId::index`].
     pub start_cells: [Cell; PLAYERS],
+    /// Which seats take part, by [`PlayerId::index`].
+    pub playing: [bool; PLAYERS],
 }
 
 impl Board {
@@ -131,6 +146,7 @@ impl Board {
             width,
             on_board,
             start_cells: [Cell::new(0, 0); PLAYERS],
+            playing: config.seats,
         };
 
         // The first player's start cell; the others are the same cell turned a quarter clockwise
@@ -183,10 +199,11 @@ impl Board {
         self.on_board.len()
     }
 
+    /// The playing seat whose start cell this is.
     pub fn start_owner(&self, cell: Cell) -> Option<PlayerId> {
         PlayerId::ALL
             .into_iter()
-            .find(|p| self.start_cells[p.index()] == cell)
+            .find(|p| self.playing[p.index()] && self.start_cells[p.index()] == cell)
     }
 }
 

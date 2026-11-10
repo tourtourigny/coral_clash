@@ -22,6 +22,8 @@ pub enum Move {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoveError {
     GameOver,
+    /// The seat does not take part in this game.
+    NotPlaying,
     UnknownPiece,
     PieceAlreadyPlaced,
     OffBoard,
@@ -40,6 +42,7 @@ impl fmt::Display for MoveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             MoveError::GameOver => "the game is over",
+            MoveError::NotPlaying => "that seat is not playing in this game",
             MoveError::UnknownPiece => "there is no such piece or orientation",
             MoveError::PieceAlreadyPlaced => "that piece is already on the board",
             MoveError::OffBoard => "the piece goes off the board",
@@ -131,7 +134,7 @@ impl Rules {
         GameState {
             cells: vec![None; self.board.slots()],
             remaining: [full_set(self.pieces.len()); PLAYERS],
-            current: PlayerId(0),
+            current: self.next_playing(PlayerId(3)),
             turn: 0,
             idle_turns: 0,
             history: Vec::new(),
@@ -162,6 +165,9 @@ impl Rules {
     ) -> Result<(), MoveError> {
         if state.is_over() {
             return Err(MoveError::GameOver);
+        }
+        if !self.is_playing(player) {
+            return Err(MoveError::NotPlaying);
         }
         let cells = self.cells_of(placement).ok_or(MoveError::UnknownPiece)?;
         if !state.has_piece(player, usize::from(placement.piece)) {
@@ -301,6 +307,9 @@ impl Rules {
     /// the empty cells touching their coral at a corner but not along an edge. Every legal
     /// placement covers at least one of them.
     pub fn growth_cells(&self, state: &GameState, player: PlayerId) -> Vec<Cell> {
+        if !self.is_playing(player) {
+            return Vec::new();
+        }
         if !state.has_started(player, self.pieces.len()) {
             return vec![self.board.start_cells[player.index()]];
         }
@@ -343,17 +352,33 @@ impl Rules {
         }
         next.history.push((player, mv));
         next.turn += 1;
-        next.current = player.next();
+        next.current = self.next_playing(player);
 
-        if next.idle_turns >= self.config.stall_rounds * PLAYERS as u32 {
+        let seats = self.playing_seats().count() as u32;
+        if next.idle_turns >= self.config.stall_rounds * seats {
             next.ending = Some(Ending::Stalled);
-        } else if !PlayerId::ALL
-            .into_iter()
-            .any(|p| self.has_legal_move(&next, p))
-        {
+        } else if !self.playing_seats().any(|p| self.has_legal_move(&next, p)) {
             next.ending = Some(Ending::NoMovesLeft);
         }
         Ok(next)
+    }
+
+    pub fn is_playing(&self, player: PlayerId) -> bool {
+        self.board.playing[player.index()]
+    }
+
+    /// The seats taking part, in turn order.
+    pub fn playing_seats(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        PlayerId::ALL.into_iter().filter(|&p| self.is_playing(p))
+    }
+
+    /// The first playing seat after `player` in turn order.
+    fn next_playing(&self, player: PlayerId) -> PlayerId {
+        let mut next = player.next();
+        while !self.is_playing(next) && next != player {
+            next = next.next();
+        }
+        next
     }
 
     /// Each player's score in `state`: the number of board cells covered by their coral.

@@ -194,6 +194,15 @@ cargo run --release -p coral-rules --example skill -- 20      # mixed-skill line
 `balance` plays random and greedy bots on 12, 13 and 14-wide boards with each start layout, with
 four equal bots, with one seat never playing, and with one seat skipping half its turns.
 
+`gap` (in `coral-script`) compares how clearly skill shows: the level 3 bot against levels 1, 2,
+a level 3 that skips half its turns, and level 5, in four-player games and in two-player games
+(`RulesConfig::two_player(width)`: one colour each, opposite ends of a diagonal) on 12, 11 and
+10-wide reefs:
+
+```bash
+cargo run --release -p coral-script --example gap -- 400
+```
+
 `skill` plays line-ups of different bots (expert, greedy, random, and bots that skip half their
 turns) once per seating, 24 seatings per round, and reports each bot's average score, how often it
 reaches the maximum and its share of wins.

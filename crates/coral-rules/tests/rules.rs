@@ -392,3 +392,73 @@ fn placeable_pieces_are_exactly_the_pieces_with_a_legal_move() {
         });
     }
 }
+
+#[test]
+fn two_player_games_alternate_between_opposite_corners() {
+    let rules = Rules::new(RulesConfig::two_player(12));
+    let state = rules.initial_state();
+    assert_eq!(state.current, PlayerId(0));
+    let north = rules.board.start_cells[0];
+    let south = rules.board.start_cells[2];
+    assert_eq!(
+        rotate_clockwise(rotate_clockwise(north, 12), 12),
+        south,
+        "opposite ends of the diagonal"
+    );
+
+    let after = rules
+        .apply(&state, Move::Place(rules.legal_moves(&state)[0]))
+        .unwrap();
+    assert_eq!(after.current, PlayerId(2));
+    let after = rules.apply(&after, Move::Pass).unwrap();
+    assert_eq!(after.current, PlayerId(0));
+
+    let east = rules.board.start_cells[1];
+    assert!(rules.legal_moves_for(&state, PlayerId(1)).is_empty());
+    assert_eq!(
+        rules.check(&state, PlayerId(1), place(&rules, "polyp", east.x, east.y)),
+        Err(MoveError::NotPlaying)
+    );
+    assert_eq!(
+        rules.board.start_owner(east),
+        None,
+        "unused start cells are free"
+    );
+}
+
+#[test]
+fn a_two_player_game_stalls_after_three_rounds_of_two_passes() {
+    let rules = Rules::new(RulesConfig::two_player(12));
+    let mut state = rules.initial_state();
+    for _ in 0..5 {
+        state = rules.apply(&state, Move::Pass).unwrap();
+    }
+    assert!(!state.is_over());
+    state = rules.apply(&state, Move::Pass).unwrap();
+    assert_eq!(state.ending, Some(Ending::Stalled));
+}
+
+#[test]
+fn two_player_games_on_smaller_boards_end_and_keep_legal_moves_exact() {
+    for width in [12, 11, 10] {
+        let rules = Rules::new(RulesConfig::two_player(width));
+        for seed in 0..3 {
+            let end = random_game(&rules, seed, |state| {
+                if state.is_over() {
+                    return;
+                }
+                for player in [PlayerId(0), PlayerId(2)] {
+                    assert_eq!(
+                        rules.legal_moves_for(state, player),
+                        brute_force_moves(&rules, state, player),
+                        "width {width} seed {seed}"
+                    );
+                }
+                assert!(state.history.iter().all(|(p, _)| p.0 % 2 == 0));
+            });
+            assert!(end.is_over());
+            let scores = rules.scores(&end);
+            assert_eq!(scores[1] + scores[3], 0);
+        }
+    }
+}
