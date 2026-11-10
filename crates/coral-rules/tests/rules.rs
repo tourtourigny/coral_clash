@@ -525,7 +525,7 @@ fn check_rocks(rules: &Rules, seeds: std::ops::Range<u64>) {
             }
             for player in PlayerId::ALL {
                 let moves = rules.legal_moves_for(state, player);
-                assert_eq!(moves, brute_force_moves(&rules, state, player));
+                assert_eq!(moves, brute_force_moves(rules, state, player));
                 for mv in moves {
                     assert!(rules.cells_of(mv).unwrap().all(|c| !rules.board.is_rock(c)));
                 }
