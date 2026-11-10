@@ -15,7 +15,7 @@ fn a_typed_bot_plays_the_next_match() {
     press(&mut app, "Bot editor (E)");
     assert_eq!(app.world().resource::<SidePanel>().width, 600.0);
 
-    press(&mut app, "starter");
+    press(&mut app, "basic_pearl_diver");
     type_code(
         &mut app,
         "import random\nNAME = \"Typed Bot\"\nCOLOR = \"#ffffff\"\n\ndef decide(state):\n    return random.choice(legal_moves(state))\n",
@@ -32,7 +32,11 @@ fn a_typed_bot_plays_the_next_match() {
         3,
         "{names:?}"
     );
-    assert!(texts(&mut app).iter().any(|t| t.contains("starter *")));
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|t| t.contains("basic_pearl_diver *"))
+    );
 }
 
 #[test]
@@ -60,7 +64,7 @@ fn a_broken_bot_reports_its_error_and_keeps_the_last_game() {
 fn new_lines_keep_python_indentation() {
     let mut app = app();
     press(&mut app, "Bot editor (E)");
-    press(&mut app, "starter");
+    press(&mut app, "basic_pearl_diver");
     type_code(&mut app, "def decide(state):");
     let world = app.world_mut();
     let mut editors = world.query_filtered::<Entity, (With<EditableText>, Without<TeamField>)>();

@@ -30,9 +30,8 @@ const DIM: Color = Color::srgb(0.55, 0.7, 0.8);
 const ERROR: Color = Color::srgb(1.0, 0.55, 0.5);
 const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
 
-/// The example bots that ship with the game.
-pub const EXAMPLE_BOTS: [(&str, &str); 10] = [
-    ("starter", include_str!("../../../../bots/starter.py")),
+/// The bots every player starts with: random, greedy on cells, and greedy on points.
+pub const EXAMPLE_BOTS: [(&str, &str); 3] = [
     (
         "level1_drifter",
         include_str!("../../../../bots/level1_drifter.py"),
@@ -44,30 +43,6 @@ pub const EXAMPLE_BOTS: [(&str, &str); 10] = [
     (
         "basic_pearl_diver",
         include_str!("../../../../bots/basic_pearl_diver.py"),
-    ),
-    (
-        "level3_blocker",
-        include_str!("../../../../bots/level3_blocker.py"),
-    ),
-    (
-        "level4_grower",
-        include_str!("../../../../bots/level4_grower.py"),
-    ),
-    (
-        "level5_strategist",
-        include_str!("../../../../bots/level5_strategist.py"),
-    ),
-    (
-        "alt_montecarlo",
-        include_str!("../../../../bots/alt_montecarlo.py"),
-    ),
-    (
-        "alt_paranoid",
-        include_str!("../../../../bots/alt_paranoid.py"),
-    ),
-    (
-        "alt_territory",
-        include_str!("../../../../bots/alt_territory.py"),
     ),
 ];
 
@@ -106,7 +81,7 @@ pub struct BotLibrary {
 
 impl BotLibrary {
     /// The example bots plus `extra` files, with `seats` naming a bot per seat by name.
-    /// Unknown seat names fall back to the starter bot.
+    /// Unknown seat names fall back to the first example bot.
     pub fn new(extra: Vec<LibraryBot>, seats: [&str; PLAYERS]) -> Self {
         let mut bots: Vec<LibraryBot> = EXAMPLE_BOTS
             .iter()
@@ -230,10 +205,10 @@ impl Plugin for BotEditorPlugin {
             app.insert_resource(BotLibrary::new(
                 Vec::new(),
                 [
+                    "level1_drifter",
                     "level2_brute",
-                    "level3_blocker",
-                    "level4_grower",
-                    "level5_strategist",
+                    "basic_pearl_diver",
+                    "level2_brute",
                 ],
             ));
         }

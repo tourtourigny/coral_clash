@@ -141,7 +141,7 @@ cargo run --release -- [--seed N] [A.py B.py C.py D.py]          # one game
 cargo run --release -- --tournament [--rounds N] [A.py ...]        # a mini tournament's example game
 ```
 
-Missing bots default to the Brute, Blocker, Grower and Strategist. Games are played on the XL
+Missing bots default to the Drifter, Brute, Pearl Diver and a second Brute. Games are played on the XL
 garden; `--garden` plays the 13-wide garden and `--plain` the 12-wide reef without rocks or pearls. The game is played first, then
 shown turn by turn: coral grows out of the reef in each bot's colour, and the last move glows. Each
 player's corner shows their name, score and the pieces they still hold, framed while it is their
@@ -155,8 +155,8 @@ show/hide the ranking, drag to orbit, scroll to zoom, `T` top-down view, `V` def
 
 ### Bot editor
 
-The menu on the right (or `E`) opens the bot editor beside the reef. It lists every example bot
-plus any bot files given on the command line. Click a bot to edit its code, use the seat buttons
+The menu on the right (or `E`) opens the bot editor beside the reef. It lists the three basic bots
+(Drifter, Brute and Pearl Diver) plus any bot files given on the command line. Click a bot to edit its code, use the seat buttons
 (`N`, `E`, `S`, `W`) to put it in a seat, then **Play match** (or `N` outside the editor) to play
 the four seated bots on the reef. Bots with edits are marked `*`, and **Revert edits** restores
 the original code. Errors are shown under the editor: a bot that fails to compile stops the match,

@@ -17,7 +17,7 @@
 //! The standard reef is the 14-wide garden with rocks and pearls. `--garden` plays the 13-wide
 //! garden and `--plain` the 12-wide reef without rocks or pearls.
 //!
-//! Missing bots default to the Brute, Blocker, Grower and Strategist examples.
+//! Missing bots default to the Drifter, Brute, Pearl Diver and Brute examples.
 
 use std::process::ExitCode;
 
@@ -34,10 +34,10 @@ use coral_view::{
 };
 
 const DEFAULT_BOTS: [&str; PLAYERS] = [
+    "bots/level1_drifter.py",
     "bots/level2_brute.py",
-    "bots/level3_blocker.py",
-    "bots/level4_grower.py",
-    "bots/level5_strategist.py",
+    "bots/basic_pearl_diver.py",
+    "bots/level2_brute.py",
 ];
 const SCREENSHOT_SIZE: (u32, u32) = (1500, 900);
 
@@ -109,9 +109,11 @@ fn build_replay(options: &Options) -> Result<(Replay, BotLibrary), String> {
         sources.push(std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?);
     }
     let sources: [String; PLAYERS] = sources.try_into().expect("four bots");
+    // Bot files named on the command line join the editor's list; the defaults are already in it.
     let extra = paths
         .iter()
         .zip(&sources)
+        .take(options.files.len())
         .map(|(path, source)| LibraryBot::new(bot_name(path), source.clone()))
         .collect();
     let library = BotLibrary::new(extra, std::array::from_fn(|i| bot_name(&paths[i])));

@@ -199,7 +199,7 @@ fn a_teammates_save_does_not_touch_local_edits() {
 #[test]
 fn an_example_bot_is_saved_as_a_new_team_bot() {
     let mut app = joined();
-    press(&mut app, "starter");
+    press(&mut app, "basic_pearl_diver");
     type_field(&mut app, TeamField::Note, "my bot");
     press(&mut app, "Save as team bot");
     let sent = requests(&mut app);
@@ -299,5 +299,9 @@ fn leaving_removes_the_team_bots() {
     );
     assert!(!has_button(&mut app, "reefer v3"));
     assert!(texts(&mut app).iter().any(|t| t == "You left Anemones."));
-    assert!(texts(&mut app).iter().any(|t| t == "Editing starter.py"));
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|t| t == "Editing level1_drifter.py")
+    );
 }
