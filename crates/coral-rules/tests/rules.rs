@@ -519,7 +519,7 @@ fn legal_moves_stay_exact_around_rocks() {
 
 fn check_rocks(rules: &Rules, seeds: std::ops::Range<u64>) {
     for seed in seeds {
-        random_game(&rules, seed, |state| {
+        random_game(rules, seed, |state| {
             if state.is_over() {
                 return;
             }
