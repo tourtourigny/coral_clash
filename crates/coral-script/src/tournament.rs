@@ -104,27 +104,27 @@ pub fn run_tournament(
         .map(|(i, (_, seating))| (i, seating, seed + 1000 * (i as u64 + 1)))
         .collect();
 
-    let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let chunk = plan.len().div_ceil(workers).max(1);
-    let mut games: Vec<TournamentGame> = std::thread::scope(|scope| {
-        let handles: Vec<_> = plan
-            .chunks(chunk)
-            .map(|chunk| {
-                scope.spawn(move || {
-                    chunk
-                        .iter()
-                        .map(|&(index, seating, game_seed)| {
-                            play_seating(rules, sources, index, seating, game_seed)
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().expect("game thread"))
-            .collect()
-    });
+    let play = |&(index, seating, game_seed): &(usize, [usize; PLAYERS], u64)| {
+        play_seating(rules, sources, index, seating, game_seed)
+    };
+    // The browser build has no threads, so it plays the games one after another.
+    #[cfg(target_arch = "wasm32")]
+    let mut games: Vec<TournamentGame> = plan.iter().map(play).collect();
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut games: Vec<TournamentGame> = {
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let chunk = plan.len().div_ceil(workers).max(1);
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = plan
+                .chunks(chunk)
+                .map(|chunk| scope.spawn(move || chunk.iter().map(play).collect::<Vec<_>>()))
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|h| h.join().expect("game thread"))
+                .collect()
+        })
+    };
     games.sort_by_key(|g| g.number);
 
     let standings = standings(&games);

@@ -2,7 +2,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bevy::prelude::*;
 use coral_rules::{GameState, Move, PLAYERS, PlayerId, Rules};
-use coral_script::{Seat, Standing, Turn};
+use coral_script::{
+    Agreement, BotScript, ScriptError, Seat, Standing, Turn, run_tournament, seats_for,
+};
 
 /// Turns shown per second at each speed key.
 pub const SPEEDS: [f32; 4] = [1.0, 2.0, 4.0, 8.0];
@@ -38,6 +40,58 @@ pub struct TournamentSummary {
     pub names: [String; PLAYERS],
     pub colors: [[u8; 3]; PLAYERS],
     pub agreement: String,
+    /// The average score over every game of the bot in each seat of the game shown.
+    pub seat_averages: [f64; PLAYERS],
+}
+
+/// Plays `rounds` games for every seating of the four bots and returns the most typical one as a
+/// replay, with the averages. Fails with the entrant whose bot does not compile.
+pub fn tournament_replay(
+    rules: Rules,
+    sources: &[String; PLAYERS],
+    rounds: u32,
+    seed: u64,
+) -> Result<Replay, (usize, ScriptError)> {
+    let tournament = run_tournament(&rules, sources, rounds, seed)?;
+    let game = &tournament.games[tournament.representative.game];
+    let bots = PlayerId::ALL.map(|seat| {
+        BotScript::compile(&rules, &sources[game.seating[seat.index()]], game.seed)
+            .expect("compiled in the tournament")
+    });
+    let seats = seats_for(&bots);
+    let entrant_bots: [BotScript; PLAYERS] = std::array::from_fn(|e| {
+        BotScript::compile(&rules, &sources[e], seed).expect("compiled in the tournament")
+    });
+    let colors = seats_for(&entrant_bots).map(|s| s.color);
+    let agreement = match tournament.representative.agreement {
+        Agreement::Exact => "ended in exactly the order of the averages".to_string(),
+        Agreement::AdjacentTie { above, below } => format!(
+            "ended in the order of the averages, except {} and {} tied",
+            tournament.names[above], tournament.names[below]
+        ),
+        Agreement::Closest { .. } => {
+            "is the closest to the order of the averages (none matched it)".to_string()
+        }
+    };
+    let average_of = |entrant: usize| {
+        tournament
+            .standings
+            .iter()
+            .find(|s| s.entrant == entrant)
+            .map_or(0.0, |s| s.average)
+    };
+    let seat_averages = game.seating.map(average_of);
+    let mut replay = Replay::new(rules, seats, game.turns.clone());
+    replay.tournament = Some(TournamentSummary {
+        games: tournament.games.len(),
+        game_number: game.number,
+        standings: tournament.standings.clone(),
+        names: tournament.names.clone(),
+        colors,
+        agreement,
+        seat_averages,
+    });
+    Ok(replay)
 }
 
 impl Replay {

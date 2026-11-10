@@ -262,6 +262,17 @@ pub fn update_hud(
                     Color::srgb(0.6, 0.75, 0.85),
                 ));
             });
+            if let Some(tournament) = &replay.tournament {
+                card.spawn(text(
+                    format!(
+                        "average {:.1} over {} games",
+                        tournament.seat_averages[seat.index()],
+                        tournament.games
+                    ),
+                    13.0,
+                    Color::srgb(1.0, 0.85, 0.55),
+                ));
+            }
             card.spawn(Node {
                 flex_wrap: FlexWrap::Wrap,
                 column_gap: px(8),

@@ -7,7 +7,7 @@ use coral_online::{Error, Team, TeamBot, VersionInfo};
 
 use super::{
     Action, BotLibrary, CodeEditor, DIM, EditorState, LibraryBot, button, label, load_into_editor,
-    remove_bots,
+    remove_bots, save_button,
 };
 use crate::online::{Online, OnlineReply, OnlineRequest};
 
@@ -33,8 +33,6 @@ pub(super) struct TeamState {
     pub history: Option<(String, Vec<VersionInfo>)>,
     /// The next refresh replaces this bot's code even if it has local edits.
     pub reload: Option<String>,
-    /// The note box should be emptied (after a save).
-    pub clear_note: bool,
 }
 
 impl TeamState {
@@ -48,7 +46,6 @@ impl TeamState {
 pub enum InputField {
     Code,
     Name,
-    Note,
     BotName,
 }
 
@@ -57,7 +54,6 @@ pub enum InputField {
 pub(super) struct InputValues {
     pub code: String,
     pub name: String,
-    pub note: String,
     pub bot_name: String,
 }
 
@@ -69,9 +65,6 @@ pub(super) struct TeamInfo;
 
 #[derive(Component)]
 pub(super) struct SaveRow;
-
-#[derive(Component)]
-pub(super) struct SaveLabel;
 
 #[derive(Component)]
 pub(super) struct SaveButtons;
@@ -151,8 +144,6 @@ pub(super) fn spawn_history(panel: &mut ChildSpawnerCommands) {
 /// The save row and the conflict row, under the code.
 pub(super) fn spawn_save_rows(panel: &mut ChildSpawnerCommands) {
     panel.spawn((row(), SaveRow)).with_children(|row| {
-        row.spawn((label("Note", 13.0, DIM), SaveLabel));
-        row.spawn(input(InputField::Note, 220.0, 60, ""));
         row.spawn((row_node(), SaveButtons));
     });
     panel.spawn((row(), ConflictRow));
@@ -218,14 +209,13 @@ pub(super) fn apply_team(
                 return true;
             };
             let bot = &library.bots[state.selected];
-            let note = inputs.note.trim();
             match selected_team_copy(state, library) {
                 Some(copy) => {
                     online.send(OnlineRequest::Save {
                         bot: copy.bot_id.clone(),
                         base: copy.base,
                         code: bot.source.clone(),
-                        note: (!note.is_empty()).then(|| note.to_string()),
+                        note: None,
                     });
                     state.info("Saving...");
                 }
@@ -422,7 +412,6 @@ fn handle_reply(
                     *seat = state.selected;
                 }
             }
-            state.team.clear_note = true;
             state.info(format!("Saved {name} for your team."));
             online.send(OnlineRequest::Bots { team });
         }
@@ -440,7 +429,6 @@ fn handle_reply(
                 copy.latest_by = Some(state.team.my_name.clone());
             }
             state.team.conflict = None;
-            state.team.clear_note = true;
             state.info(format!("Saved version {}.", saved.version_id));
             if let Some(team) = state.team.team() {
                 online.send(OnlineRequest::Bots {
@@ -545,7 +533,6 @@ pub(super) fn redraw_team(
     save_buttons: Entity,
     conflict: Entity,
     history: Entity,
-    save_label: Option<Mut<Text>>,
 ) {
     let team = state.team.team();
     let shown = |on: bool| if on { Display::Flex } else { Display::None };
@@ -593,9 +580,6 @@ pub(super) fn redraw_team(
     }
 
     let copy = selected_team_copy(state, library);
-    if let Some(mut text) = save_label {
-        text.0 = "Note".into();
-    }
     commands.entity(save_buttons).despawn_children();
     if team.is_some() {
         let save = if copy.is_some() {
@@ -605,7 +589,7 @@ pub(super) fn redraw_team(
         };
         let has_copy = copy.is_some();
         commands.entity(save_buttons).with_children(|row| {
-            row.spawn(button(Action::SaveTeam, save, Color::WHITE));
+            row.spawn(save_button(Action::SaveTeam, save));
             if has_copy {
                 row.spawn(button(Action::History, "History", Color::WHITE));
             }

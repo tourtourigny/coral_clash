@@ -15,7 +15,7 @@ pub use editor::{
     BotEditorPlugin, BotLibrary, EXAMPLE_BOTS, EditorStartsOpen, LibraryBot, TeamCopy, TeamField,
 };
 pub use online::{Online, OnlineReply, OnlineRequest, SupabasePlugin};
-pub use replay::{Replay, SPEEDS, SidePanel, TournamentSummary, ViewInput};
+pub use replay::{Replay, SPEEDS, SidePanel, TournamentSummary, ViewInput, tournament_replay};
 
 /// Shows the [`Replay`] resource, which must be inserted before the plugin runs.
 #[derive(Default)]

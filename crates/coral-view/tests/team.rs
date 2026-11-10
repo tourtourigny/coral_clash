@@ -94,7 +94,6 @@ fn a_stale_save_is_refused_and_can_overwrite_on_purpose() {
     let mut app = joined();
     press(&mut app, "reefer v3");
     type_code(&mut app, "my edit");
-    type_field(&mut app, TeamField::Note, "smarter");
     press(&mut app, "Save to team");
     assert_eq!(
         requests(&mut app),
@@ -102,7 +101,7 @@ fn a_stale_save_is_refused_and_can_overwrite_on_purpose() {
             bot: "bot-1".into(),
             base: Some(3),
             code: "my edit".into(),
-            note: Some("smarter".into()),
+            note: None,
         }]
     );
 

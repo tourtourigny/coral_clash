@@ -2,6 +2,8 @@
 //! match runner that puts any four bots on the reef. Players who join a team also see the team's
 //! bots and save their work for the team (see [`team`]).
 
+mod help;
+mod scroll;
 mod team;
 
 use bevy::input_focus::InputFocus;
@@ -12,7 +14,7 @@ use coral_rules::{PLAYERS, PlayerId};
 use coral_script::{BotScript, play_game, seats_for};
 
 use crate::online::Online;
-use crate::replay::{Replay, SidePanel, ViewInput};
+use crate::replay::{Replay, SidePanel, ViewInput, tournament_replay};
 use crate::scene::color_of;
 use team::{InputField, InputValues, TeamState};
 pub use team::{InputField as TeamField, TeamCopy};
@@ -26,6 +28,9 @@ const BUTTON: Color = Color::srgb(0.09, 0.2, 0.3);
 const BUTTON_HOVER: Color = Color::srgb(0.14, 0.3, 0.42);
 const BUTTON_SELECTED: Color = Color::srgb(0.2, 0.45, 0.55);
 const TEAM_BOT: Color = Color::srgb(1.0, 0.8, 0.65);
+const SAVE: Color = Color::srgb(0.16, 0.55, 0.3);
+const SAVE_HOVER: Color = Color::srgb(0.22, 0.68, 0.38);
+const SEPARATOR: Color = Color::srgba(0.55, 0.7, 0.8, 0.25);
 const DIM: Color = Color::srgb(0.55, 0.7, 0.8);
 const ERROR: Color = Color::srgb(1.0, 0.55, 0.5);
 const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
@@ -122,8 +127,10 @@ struct EditorState {
     selected: usize,
     status: String,
     status_is_error: bool,
-    /// A match was asked for; it runs next frame, once "Playing..." has been drawn.
-    match_requested: bool,
+    /// A match or tournament was asked for; it runs next frame, once "Playing..." has been drawn.
+    match_requested: Option<MatchKind>,
+    /// The help pages are shown instead of the code.
+    help: bool,
     seed: u64,
     /// The bot list, seats or status changed and need redrawing.
     dirty: bool,
@@ -196,7 +203,41 @@ enum Action {
     NewBot,
     Clone,
     Rename,
+    Help,
+    Tournament,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum MatchKind {
+    Single,
+    /// Every seating of the four seated bots (24 games).
+    Tournament,
+}
+
+/// Colours of a button that does not use the standard ones.
+#[derive(Component, Clone, Copy)]
+struct Palette {
+    idle: Color,
+    hover: Color,
+}
+
+/// A thin line between sections of the panel.
+fn separator() -> impl Bundle {
+    (
+        Node {
+            height: px(1),
+            margin: UiRect::vertical(px(2)),
+            ..default()
+        },
+        BackgroundColor(SEPARATOR),
+    )
+}
+
+#[derive(Component)]
+struct CodePane;
+
+#[derive(Component)]
+struct HelpLabel;
 
 /// `base`, or `base_2`, `base_3`... whichever no bot is called yet.
 fn unique_name(library: &BotLibrary, base: &str) -> String {
@@ -262,7 +303,8 @@ impl Plugin for BotEditorPlugin {
             selected,
             status: "Edit a bot, seat it, then Play match. Edits last until you quit.".into(),
             status_is_error: false,
-            match_requested: false,
+            match_requested: None,
+            help: false,
             seed: 1,
             dirty: true,
             team: TeamState::default(),
@@ -270,6 +312,12 @@ impl Plugin for BotEditorPlugin {
         })
         .init_resource::<Online>()
         .add_systems(Startup, spawn_editor)
+        .add_systems(
+            PostUpdate,
+            scroll::hold_scroll
+                .in_set(bevy::ui::UiSystems::PostLayout)
+                .after(bevy::ui::widget::scroll_editable_text),
+        )
         .add_systems(
             Update,
             (
@@ -283,6 +331,7 @@ impl Plugin for BotEditorPlugin {
                     .chain(),
                 editor_keys,
                 route_input,
+                scroll::update_scroll_bars,
                 (show_panel, redraw).after(run_match),
             ),
         );
@@ -297,6 +346,25 @@ fn label(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
             ..default()
         },
         TextColor(color),
+    )
+}
+
+/// A big green button, for the action that keeps work.
+fn save_button(action: Action, text: impl Into<String>) -> impl Bundle {
+    (
+        Button,
+        action,
+        Node {
+            padding: UiRect::axes(px(18), px(9)),
+            border_radius: BorderRadius::all(px(6)),
+            ..default()
+        },
+        BackgroundColor(SAVE),
+        Palette {
+            idle: SAVE,
+            hover: SAVE_HOVER,
+        },
+        children![label(text, 16.0, Color::WHITE)],
     )
 }
 
@@ -364,7 +432,24 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                 })
                 .with_children(|row| {
                     row.spawn(label("Bot editor", 20.0, Color::WHITE));
-                    row.spawn(button(Action::Close, "Close (E)", Color::WHITE));
+                    row.spawn(Node {
+                        column_gap: px(6),
+                        ..default()
+                    })
+                    .with_children(|buttons| {
+                        buttons.spawn((
+                            Button,
+                            Action::Help,
+                            Node {
+                                padding: UiRect::axes(px(9), px(5)),
+                                border_radius: BorderRadius::all(px(5)),
+                                ..default()
+                            },
+                            BackgroundColor(BUTTON),
+                            children![(label("How to write a bot", 13.0, Color::WHITE), HelpLabel)],
+                        ));
+                        buttons.spawn(button(Action::Close, "Close (E)", Color::WHITE));
+                    });
                 });
             team::spawn_team_rows(panel);
             panel.spawn(label("Bots - click one to edit it", 12.0, DIM));
@@ -397,31 +482,49 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     Node {
                         flex_grow: 1.0,
                         min_height: px(0),
-                        padding: UiRect::all(px(8)),
+                        padding: UiRect {
+                            left: px(8),
+                            right: px(16),
+                            top: px(8),
+                            bottom: px(8),
+                        },
                         border_radius: BorderRadius::all(px(6)),
                         overflow: Overflow::clip(),
                         ..default()
                     },
                     BackgroundColor(CODE_BACKGROUND),
+                    CodePane,
                 ))
-                .with_child((
-                    EditableText {
-                        allow_newlines: true,
-                        ..EditableText::new(&selected.source)
-                    },
-                    TextFont {
-                        font_size: FontSize::Px(13.0),
-                        ..default()
-                    },
-                    TextColor(Color::srgb(0.85, 0.93, 0.97)),
-                    cursor_style(),
-                    Node {
-                        width: percent(100),
-                        height: percent(100),
-                        ..default()
-                    },
-                    CodeEditor,
-                ));
+                .with_children(|pane| {
+                    let code = pane
+                        .spawn((
+                            EditableText {
+                                allow_newlines: true,
+                                visible_lines: None,
+                                ..EditableText::new(&selected.source)
+                            },
+                            TextFont {
+                                font_size: FontSize::Px(13.0),
+                                ..default()
+                            },
+                            TextColor(Color::srgb(0.85, 0.93, 0.97)),
+                            cursor_style(),
+                            Node {
+                                width: percent(100),
+                                height: percent(100),
+                                ..default()
+                            },
+                            CodeEditor,
+                        ))
+                        .observe(scroll::on_wheel)
+                        .id();
+                    pane.spawn(scroll::scroll_bar(code)).with_children(|bar| {
+                        bar.spawn(scroll::thumb()).observe(scroll::on_thumb_drag);
+                    });
+                });
+            help::spawn_help(panel);
+            team::spawn_save_rows(panel);
+            panel.spawn(separator());
             panel
                 .spawn(Node {
                     column_gap: px(6),
@@ -439,7 +542,6 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     });
                     row.spawn(button(Action::Revert, "Revert edits", Color::WHITE));
                 });
-            team::spawn_save_rows(panel);
             panel.spawn((
                 Node {
                     flex_direction: FlexDirection::Column,
@@ -448,6 +550,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                 },
                 SeatRow,
             ));
+            panel.spawn(separator());
             panel
                 .spawn(Node {
                     column_gap: px(10),
@@ -456,10 +559,10 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                 })
                 .with_children(|row| {
                     row.spawn(button(Action::Play, "Play match", Color::WHITE));
-                    row.spawn(label(
-                        "Tab indents. Click the reef to leave the editor.",
-                        11.0,
-                        DIM,
+                    row.spawn(button(
+                        Action::Tournament,
+                        "Tournament (24 games)",
+                        Color::WHITE,
                     ));
                 });
             panel.spawn((label("", 13.0, DIM), Status));
@@ -469,9 +572,25 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
 fn button_colors(
     state: Res<EditorState>,
     library: Res<BotLibrary>,
-    mut buttons: Query<(&Interaction, &Action, &mut BackgroundColor), With<Button>>,
+    mut buttons: Query<
+        (
+            &Interaction,
+            &Action,
+            &mut BackgroundColor,
+            Option<&Palette>,
+        ),
+        With<Button>,
+    >,
 ) {
-    for (interaction, action, mut color) in &mut buttons {
+    for (interaction, action, mut color, palette) in &mut buttons {
+        if let Some(palette) = palette {
+            let wanted = match interaction {
+                Interaction::None => palette.idle,
+                _ => palette.hover,
+            };
+            color.set_if_neq(BackgroundColor(wanted));
+            continue;
+        }
         let selected = match *action {
             Action::Select(i) => i == state.selected,
             Action::Seat(seat) => library.seats[seat] == state.selected,
@@ -529,6 +648,7 @@ fn apply(
         Action::Open => state.open = true,
         Action::Close => state.open = false,
         Action::Select(i) => {
+            state.help = false;
             state.select(i, library);
             load_into_editor(&library.bots[i].source, editors);
         }
@@ -579,9 +699,14 @@ fn apply(
             load_into_editor(&bot.source, editors);
         }
         Action::Play => {
-            state.match_requested = true;
+            state.match_requested = Some(MatchKind::Single);
             state.info("Playing the match...");
         }
+        Action::Tournament => {
+            state.match_requested = Some(MatchKind::Tournament);
+            state.info("Playing 24 games, one for every seating of the four bots...");
+        }
+        Action::Help => state.help = !state.help,
         _ => {}
     }
 }
@@ -604,16 +729,8 @@ fn read_inputs(
                     text.queue_edit(TextEdit::Insert(name.into()));
                 }
             }
-            InputField::Note => {
-                values.note = value;
-                if state.team.clear_note {
-                    text.queue_edit(TextEdit::SelectAll);
-                    text.queue_edit(TextEdit::Delete);
-                }
-            }
         }
     }
-    state.team.clear_note = false;
     values
 }
 
@@ -687,21 +804,51 @@ fn run_match(
     replay: Res<Replay>,
     mut frames_waited: Local<u8>,
 ) {
-    if !state.match_requested {
+    let Some(kind) = state.match_requested else {
         return;
-    }
+    };
     // Let one frame draw "Playing the match..." before the game blocks this one.
     if *frames_waited == 0 {
         *frames_waited = 1;
         return;
     }
     *frames_waited = 0;
-    state.match_requested = false;
+    state.match_requested = None;
     state.dirty = true;
 
     let rules = replay.rules.clone();
     let seed = state.seed;
     state.seed += 1;
+    if kind == MatchKind::Tournament {
+        let sources: [String; PLAYERS] = library
+            .seats
+            .map(|index| library.bots[index].source.clone());
+        match tournament_replay(rules, &sources, 1, seed) {
+            Ok(replay) => {
+                let summary = replay.tournament.as_ref().expect("a tournament replay");
+                state.info(format!(
+                    "Tournament played: {} games. Averages: {}. Showing game {}.",
+                    summary.games,
+                    summary
+                        .standings
+                        .iter()
+                        .map(|s| format!("{} {:.1}", summary.names[s.entrant], s.average))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    summary.game_number
+                ));
+                commands.insert_resource(replay);
+            }
+            Err((entrant, error)) => {
+                let bot = &library.bots[library.seats[entrant]];
+                state.error(format!(
+                    "{} (seat {}): {error}",
+                    bot.name, SEAT_LETTERS[entrant]
+                ));
+            }
+        }
+        return;
+    }
     let mut bots = Vec::new();
     for (seat, &index) in library.seats.iter().enumerate() {
         let bot = &library.bots[index];
@@ -816,11 +963,30 @@ fn route_input(
     }
 }
 
+type PaneFilter = (Without<Panel>, Without<Menu>);
+
 fn show_panel(
     state: Res<EditorState>,
     mut panels: Query<&mut Node, (With<Panel>, Without<Menu>)>,
     mut menus: Query<&mut Node, (With<Menu>, Without<Panel>)>,
+    mut code: Query<&mut Node, (With<CodePane>, Without<help::HelpPane>, PaneFilter)>,
+    mut help: Query<&mut Node, (With<help::HelpPane>, Without<CodePane>, PaneFilter)>,
 ) {
+    let (code_display, help_display) = if state.help {
+        (Display::None, Display::Flex)
+    } else {
+        (Display::Flex, Display::None)
+    };
+    for mut node in &mut code {
+        if node.display != code_display {
+            node.display = code_display;
+        }
+    }
+    for mut node in &mut help {
+        if node.display != help_display {
+            node.display = help_display;
+        }
+    }
     let (panel, menu) = if state.open {
         (Display::Flex, Display::None)
     } else {
@@ -848,7 +1014,7 @@ struct Rows<'w, 's> {
     join: Query<'w, 's, Entity, With<team::JoinRow>>,
     info: Query<'w, 's, Entity, With<team::TeamInfo>>,
     save: Query<'w, 's, Entity, With<team::SaveRow>>,
-    save_label: Query<'w, 's, Entity, With<team::SaveLabel>>,
+    help_label: Query<'w, 's, Entity, With<HelpLabel>>,
     save_buttons: Query<'w, 's, Entity, With<team::SaveButtons>>,
     conflict: Query<'w, 's, Entity, With<team::ConflictRow>>,
     history: Query<'w, 's, Entity, With<team::HistoryList>>,
@@ -931,12 +1097,6 @@ fn redraw(
         rows.conflict.single(),
         rows.history.single(),
     ) {
-        let save_label = rows
-            .save_label
-            .single()
-            .ok()
-            .and_then(|e| texts.get_mut(e).ok())
-            .map(|(text, _)| text);
         team::redraw_team(
             &mut commands,
             &state,
@@ -947,7 +1107,6 @@ fn redraw(
             save_buttons,
             conflict,
             history,
-            save_label,
         );
     }
     if let Ok(row) = rows.seat_rows.single() {
@@ -967,24 +1126,37 @@ fn redraw(
                         13.0,
                         DIM,
                     ));
-                    line.spawn((
-                        Node {
-                            width: px(10),
-                            height: px(10),
-                            border_radius: BorderRadius::all(px(5)),
-                            ..default()
-                        },
-                        BackgroundColor(color_of(shown.color)),
-                    ));
+                    if replay.tournament.is_none() {
+                        line.spawn((
+                            Node {
+                                width: px(10),
+                                height: px(10),
+                                border_radius: BorderRadius::all(px(5)),
+                                ..default()
+                            },
+                            BackgroundColor(color_of(shown.color)),
+                        ));
+                    }
                     let edited = if bot.edited() { " (edited)" } else { "" };
-                    line.spawn(label(
-                        format!("{}{edited}   now showing: {}", bot.name, shown.name),
-                        13.0,
-                        Color::WHITE,
-                    ));
+                    // A tournament game seats the bots in another order, so only a single
+                    // match shows who is where.
+                    let text = if replay.tournament.is_some() {
+                        format!("{}{edited}", bot.name)
+                    } else {
+                        format!("{}{edited}   now showing: {}", bot.name, shown.name)
+                    };
+                    line.spawn(label(text, 13.0, Color::WHITE));
                 });
             }
         });
+    }
+    if let Some(Ok((mut text, _))) = rows.help_label.single().ok().map(|e| texts.get_mut(e)) {
+        text.0 = if state.help {
+            "Back to the code"
+        } else {
+            "How to write a bot"
+        }
+        .into();
     }
     if let Some(Ok((mut text, mut color))) = rows.status.single().ok().map(|e| texts.get_mut(e)) {
         text.0.clone_from(&state.status);

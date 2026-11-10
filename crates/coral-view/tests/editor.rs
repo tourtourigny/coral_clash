@@ -142,11 +142,61 @@ fn every_text_box_has_a_visible_cursor_and_replays_start_at_normal_speed() {
     let world = app.world_mut();
     let mut boxes = world.query::<(&EditableText, Option<&bevy::text::TextCursorStyle>)>();
     let styles: Vec<_> = boxes.iter(world).map(|(_, style)| style.copied()).collect();
-    assert!(styles.len() >= 5, "{}", styles.len());
+    assert_eq!(
+        styles.len(),
+        4,
+        "team code, your name, bot name and the code"
+    );
     assert!(
         styles
             .iter()
             .all(|s| s.is_some_and(|s| s.color.luminance() > 0.5))
     );
     assert_eq!(app.world().resource::<Replay>().speed, 1.0);
+}
+
+#[test]
+fn the_help_pages_open_and_close() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    press(&mut app, "How to write a bot");
+    assert!(common::has_button(&mut app, "Back to the code"));
+    let shown = texts(&mut app);
+    for function in [
+        "legal_moves(state, seat=None)",
+        "apply(state, move)",
+        "playout(state, policy=\"biggest\")",
+    ] {
+        assert!(
+            shown.iter().any(|t| t == function),
+            "{function} is documented"
+        );
+    }
+    press(&mut app, "Back to the code");
+    assert!(common::has_button(&mut app, "How to write a bot"));
+}
+
+#[test]
+fn a_tournament_plays_every_seating_and_shows_both_scores() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    press(&mut app, "Tournament (24 games)");
+    app.update();
+    app.update();
+    let replay = app.world().resource::<Replay>();
+    let summary = replay.tournament.as_ref().expect("a tournament replay");
+    assert_eq!(summary.games, 24);
+    assert!(summary.seat_averages.iter().all(|a| *a > 0.0));
+    let shown = texts(&mut app);
+    assert!(
+        shown
+            .iter()
+            .any(|t| t.starts_with("Tournament played: 24 games")),
+        "{shown:?}"
+    );
+    assert!(
+        shown
+            .iter()
+            .any(|t| t.starts_with("average ") && t.ends_with("over 24 games"))
+    );
 }

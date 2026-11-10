@@ -8,10 +8,10 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{ExitCondition, WindowResolution};
 use coral_rules::{PLAYERS, PlayerId, Rules, RulesConfig};
-use coral_script::{Agreement, BotScript, play_game, run_tournament, seats_for};
+use coral_script::{BotScript, play_game, seats_for};
 use coral_view::{
     BotEditorPlugin, BotLibrary, CoralViewPlugin, EditorStartsOpen, LibraryBot, OrbitCamera,
-    Replay, SupabasePlugin, TournamentSummary,
+    Replay, SupabasePlugin, tournament_replay,
 };
 
 const DEFAULT_BOTS: [&str; PLAYERS] = [
@@ -107,37 +107,8 @@ fn build_replay(options: &Options) -> Result<(Replay, BotLibrary), String> {
     });
 
     if options.tournament {
-        let tournament = run_tournament(&rules, &sources, options.rounds, options.seed)
+        let replay = tournament_replay(rules, &sources, options.rounds, options.seed)
             .map_err(|(entrant, e)| format!("{}: {e}", paths[entrant]))?;
-        let game = &tournament.games[tournament.representative.game];
-        let bots = PlayerId::ALL.map(|seat| {
-            BotScript::compile(&rules, &sources[game.seating[seat.index()]], game.seed)
-                .expect("compiled in the tournament")
-        });
-        let seats = seats_for(&bots);
-        let entrant_bots: [BotScript; PLAYERS] = std::array::from_fn(|e| {
-            BotScript::compile(&rules, &sources[e], options.seed).expect("compiled")
-        });
-        let colors = seats_for(&entrant_bots).map(|s| s.color);
-        let agreement = match tournament.representative.agreement {
-            Agreement::Exact => "ended in exactly the order of the averages".to_string(),
-            Agreement::AdjacentTie { above, below } => format!(
-                "ended in the order of the averages, except {} and {} tied",
-                tournament.names[above], tournament.names[below]
-            ),
-            Agreement::Closest { .. } => {
-                "is the closest to the order of the averages (none matched it)".to_string()
-            }
-        };
-        let mut replay = Replay::new(rules, seats, game.turns.clone());
-        replay.tournament = Some(TournamentSummary {
-            games: tournament.games.len(),
-            game_number: game.number,
-            standings: tournament.standings.clone(),
-            names: tournament.names.clone(),
-            colors,
-            agreement,
-        });
         Ok((replay, library))
     } else {
         let mut bots: Vec<BotScript> = Vec::new();
