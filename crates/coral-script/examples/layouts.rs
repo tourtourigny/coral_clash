@@ -42,8 +42,8 @@ impl Rng {
 }
 
 /// One game: `bot` in seat `seat`, Blockers elsewhere, every player's first piece at random.
-/// Returns the bot's score minus the Blockers' average.
-fn play(rules: &Rules, bot: &str, seat: usize, opening: u64) -> f64 {
+/// Returns the bot's score minus the Blockers' average, and whether anyone placed every piece.
+fn play(rules: &Rules, bot: &str, seat: usize, opening: u64) -> (f64, bool) {
     let mut bots: Vec<BotScript> = (0..PLAYERS)
         .map(|s| {
             let source = if s == seat { bot } else { BLOCKER };
@@ -81,7 +81,13 @@ fn play(rules: &Rules, bot: &str, seat: usize, opening: u64) -> f64 {
         .filter(|p| p.index() != seat)
         .map(|p| scores[p.index()])
         .sum();
-    f64::from(scores[seat]) - f64::from(others) / 3.0
+    let all_placed = PlayerId::ALL
+        .into_iter()
+        .any(|p| rules.remaining_pieces(&state, p).is_empty());
+    (
+        f64::from(scores[seat]) - f64::from(others) / 3.0,
+        all_placed,
+    )
 }
 
 fn mean_sd(values: &[f64]) -> (f64, f64) {
@@ -119,9 +125,28 @@ fn main() {
             },
         ),
         ("13 wide rocks+pearls", garden),
+        (
+            "14 wide plain",
+            RulesConfig::sized(14, StartLayout::Diagonal),
+        ),
+        (
+            "14 wide rocks",
+            RulesConfig {
+                pearls: Vec::new(),
+                ..RulesConfig::garden_xl()
+            },
+        ),
+        (
+            "14 wide pearls",
+            RulesConfig {
+                rocks: Vec::new(),
+                ..RulesConfig::garden_xl()
+            },
+        ),
+        ("14 wide rocks+pearls", RulesConfig::garden_xl()),
     ];
 
-    let results: Vec<Vec<(f64, f64)>> = std::thread::scope(|scope| {
+    let results: Vec<Vec<(f64, f64, f64)>> = std::thread::scope(|scope| {
         let handles: Vec<Vec<_>> = layouts
             .iter()
             .map(|(_, config)| {
@@ -130,10 +155,13 @@ fn main() {
                         let config = config.clone();
                         scope.spawn(move || {
                             let rules = Rules::new(config);
-                            let gaps: Vec<f64> = (0..games)
+                            let played: Vec<(f64, bool)> = (0..games)
                                 .map(|g| play(&rules, source, (g % PLAYERS as u64) as usize, g))
                                 .collect();
-                            mean_sd(&gaps)
+                            let gaps: Vec<f64> = played.iter().map(|p| p.0).collect();
+                            let (mean, sd) = mean_sd(&gaps);
+                            let maxed = played.iter().filter(|p| p.1).count() as f64;
+                            (mean, sd, maxed / games as f64)
                         })
                     })
                     .collect()
@@ -153,20 +181,22 @@ fn main() {
     for (name, _) in BOTS {
         print!(" {:>13}", name);
     }
-    println!(" {:>16}", "spread of bots");
+    println!(" {:>20} {:>11}", "spread of bots", "all placed");
     for ((label, _), row) in layouts.iter().zip(&results) {
         print!("{label:<22}");
-        for &(mean, sd) in row {
+        for &(mean, sd, _) in row {
             print!(" {:>+7.2} ±{:>4.2}", mean, sd / (games as f64).sqrt());
         }
         let means: Vec<f64> = row.iter().map(|r| r.0).collect();
         let skilled: Vec<f64> = means[2..].to_vec();
         let (_, spread_all) = mean_sd(&means);
         let (_, spread_skilled) = mean_sd(&skilled);
-        println!("   all {spread_all:4.2} / top {spread_skilled:4.2}");
+        let maxed = 100.0 * row.iter().map(|r| r.2).sum::<f64>() / row.len() as f64;
+        println!("   all {spread_all:4.2} / top {spread_skilled:4.2} {maxed:>9.1}%");
     }
     println!(
         "\n\"spread of bots\": standard deviation of the bots' average gaps, over all seven and over\n\
-         the five stronger ones (Grower to Cartographer)."
+         the five stronger ones (Grower to Cartographer). \"all placed\": games in which any player\n\
+         placed every piece."
     );
 }

@@ -4,6 +4,7 @@
 //! cargo run --release -- [--seed N] [A.py B.py C.py D.py]
 //! cargo run --release -- --tournament [--rounds N] [A.py B.py C.py D.py]
 //! cargo run --release -- --garden [...]     # the 13-wide reef with rocks and pearls
+//! cargo run --release -- --garden-xl [...]  # the same layout on a 14-wide reef
 //! cargo run --release -- --screenshot out.png [--turn N] [--delay SECONDS] [--top] [...]
 //! ```
 //!
@@ -38,6 +39,7 @@ struct Options {
     delay: f32,
     top: bool,
     garden: bool,
+    garden_xl: bool,
 }
 
 fn options() -> Options {
@@ -51,6 +53,7 @@ fn options() -> Options {
         delay: 1.0,
         top: false,
         garden: false,
+        garden_xl: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -64,6 +67,7 @@ fn options() -> Options {
             "--delay" => options.delay = number().map_or(options.delay, |n| n as f32),
             "--top" => options.top = true,
             "--garden" => options.garden = true,
+            "--garden-xl" => options.garden_xl = true,
             _ => options.files.push(arg),
         }
     }
@@ -83,7 +87,9 @@ fn build_replay(options: &Options) -> Result<Replay, String> {
         sources.push(std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?);
     }
     let sources: [String; PLAYERS] = sources.try_into().expect("four bots");
-    let rules = Rules::new(if options.garden {
+    let rules = Rules::new(if options.garden_xl {
+        RulesConfig::garden_xl()
+    } else if options.garden {
         RulesConfig::garden()
     } else {
         RulesConfig::default()

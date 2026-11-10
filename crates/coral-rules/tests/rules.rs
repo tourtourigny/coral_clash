@@ -464,8 +464,13 @@ fn two_player_games_on_smaller_boards_end_and_keep_legal_moves_exact() {
 }
 
 #[test]
-fn the_garden_layout_is_mirrored_across_both_axes() {
-    let rules = Rules::new(RulesConfig::garden());
+fn the_garden_layouts_are_mirrored_across_both_axes() {
+    for config in [RulesConfig::garden(), RulesConfig::garden_xl()] {
+        check_mirrored(&Rules::new(config));
+    }
+}
+
+fn check_mirrored(rules: &Rules) {
     let board = &rules.board;
     let last = board.width as i8 - 1;
     let mirror_x = |c: Cell| Cell::new(last - c.x, c.y);
@@ -504,8 +509,16 @@ fn pearls_add_their_bonus_to_whoever_covers_them() {
 
 #[test]
 fn legal_moves_stay_exact_around_rocks() {
-    let rules = Rules::new(RulesConfig::garden());
-    for seed in 0..4 {
+    for (config, seeds) in [
+        (RulesConfig::garden(), 0..4),
+        (RulesConfig::garden_xl(), 0..2),
+    ] {
+        check_rocks(&Rules::new(config), seeds);
+    }
+}
+
+fn check_rocks(rules: &Rules, seeds: std::ops::Range<u64>) {
+    for seed in seeds {
         random_game(&rules, seed, |state| {
             if state.is_over() {
                 return;

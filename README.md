@@ -49,6 +49,11 @@ layout:
         . . . . .
 ```
 
+`RulesConfig::garden_xl()` is the same layout on a 14-wide reef (`--garden-xl` in the viewer and the
+tournament example). With an even width the mirror axes run between two columns, so the centre
+rock is a 2 by 2 block, the walls are two cells thick and 12 pearls ring the middle: 24 rocks and
+132 playable cells.
+
 Bots see the layout as `ROCKS`, `PEARLS` and `PEARL_POINTS`; rocks read as `-2` in `board(state)`,
 and every move has `points` (its cells plus any pearl bonus) next to `size`.
 
@@ -242,7 +247,8 @@ cargo run --release -p coral-script --example gap -- 400
 ```
 
 `layouts` (in `coral-script`) measures every bot against three Blockers on the plain 12 and 13-wide
-reefs, rocks only, pearls only and the full garden, to see which layout spreads the bots apart:
+reefs, rocks only, pearls only and the full garden on 13 and 14 wide, to see which layout spreads
+the bots apart and how often anyone places every piece:
 
 ```bash
 cargo run --release -p coral-script --example layouts -- 400

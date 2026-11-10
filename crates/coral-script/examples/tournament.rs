@@ -20,6 +20,7 @@ fn main() -> ExitCode {
     let mut seed = 1;
     let mut width = 12;
     let mut garden = false;
+    let mut garden_xl = false;
     let mut files = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -28,6 +29,7 @@ fn main() -> ExitCode {
             "--seed" => seed = args.next().and_then(|s| s.parse().ok()).unwrap_or(seed),
             "--width" => width = args.next().and_then(|s| s.parse().ok()).unwrap_or(width),
             "--garden" => garden = true,
+            "--garden-xl" => garden_xl = true,
             _ => files.push(arg),
         }
     }
@@ -54,7 +56,9 @@ fn main() -> ExitCode {
     }
     let sources: [String; PLAYERS] = sources.try_into().expect("four bots");
 
-    let config = if garden {
+    let config = if garden_xl {
+        RulesConfig::garden_xl()
+    } else if garden {
         RulesConfig::garden()
     } else {
         RulesConfig::sized(width, StartLayout::Diagonal)

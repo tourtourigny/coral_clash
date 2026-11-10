@@ -93,6 +93,18 @@ impl RulesConfig {
         }
     }
 
+    /// The garden layout on a 14-wide reef. With an even width the mirror axes run between two
+    /// columns, so the centre rock becomes a 2 by 2 block, the walls between neighbouring corners
+    /// become two cells thick, and the pearl ring has 12 pearls instead of 8.
+    pub fn garden_xl() -> Self {
+        let width = 14;
+        Self {
+            rocks: mirrored(width, &[(6, 6), (6, 1), (6, 2), (1, 6), (2, 6), (4, 4)]),
+            pearls: mirrored(width, &[(6, 4), (4, 6), (5, 5)]),
+            ..Self::sized(width, StartLayout::Diagonal)
+        }
+    }
+
     /// A two-player game on a round board `width` cells across: seats 0 and 2 play, starting on
     /// opposite ends of a diagonal.
     pub fn two_player(width: u8) -> Self {
