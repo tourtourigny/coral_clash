@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use coral_rules::{Move, PlayerId};
 
-use crate::replay::Replay;
+use crate::replay::{Replay, SidePanel};
 use crate::scene::color_of;
 
 const MINI_CELL: f32 = 9.0;
@@ -14,6 +14,10 @@ pub struct SeatPanel(PlayerId);
 #[derive(Component)]
 pub struct TopBar;
 
+/// A full-width strip of the HUD; it stops short of the side panel.
+#[derive(Component)]
+pub struct Strip;
+
 #[derive(Component)]
 pub struct OutputLine;
 
@@ -22,7 +26,8 @@ pub struct FinalBoard;
 
 #[derive(Resource)]
 pub struct HudState {
-    shown_cursor: Option<usize>,
+    /// The replay and turn the panels show.
+    shown: Option<(u64, usize)>,
     /// The final board is open; `S` toggles it.
     pub final_open: bool,
 }
@@ -30,7 +35,7 @@ pub struct HudState {
 impl Default for HudState {
     fn default() -> Self {
         Self {
-            shown_cursor: None,
+            shown: None,
             final_open: true,
         }
     }
@@ -77,13 +82,17 @@ pub fn spawn_hud(mut commands: Commands) {
     }
 
     commands
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            top: px(14),
-            width: percent(100),
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(14),
+                left: px(0),
+                right: px(0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Strip,
+        ))
         .with_child((
             Node {
                 padding: UiRect::axes(px(14), px(8)),
@@ -97,13 +106,17 @@ pub fn spawn_hud(mut commands: Commands) {
         ));
 
     commands
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            bottom: px(14),
-            width: percent(100),
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: px(14),
+                left: px(0),
+                right: px(0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Strip,
+        ))
         .with_child((
             Node {
                 max_width: px(560),
@@ -118,10 +131,33 @@ pub fn spawn_hud(mut commands: Commands) {
         ));
 }
 
+/// Keeps the HUD clear of the side panel: the right-hand seat panels move left of it and the
+/// centred strips centre in the space that is left.
+pub fn make_room(
+    panel: Res<SidePanel>,
+    mut seats: Query<(&SeatPanel, &mut Node), Without<Strip>>,
+    mut strips: Query<&mut Node, With<Strip>>,
+) {
+    let right = px(panel.width);
+    for (seat, mut node) in &mut seats {
+        if matches!(seat.0.index(), 1 | 2) {
+            let wanted = px(panel.width + 14.0);
+            if node.right != wanted {
+                node.right = wanted;
+            }
+        }
+    }
+    for mut node in &mut strips {
+        if node.right != right {
+            node.right = right;
+        }
+    }
+}
+
 pub fn toggle_final(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudState>) {
     if keys.just_pressed(KeyCode::KeyS) {
         hud.final_open = !hud.final_open;
-        hud.shown_cursor = None;
+        hud.shown = None;
     }
 }
 
@@ -129,6 +165,7 @@ pub fn toggle_final(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudState>) 
 pub fn update_hud(
     mut commands: Commands,
     replay: Res<Replay>,
+    panel: Res<SidePanel>,
     mut hud: ResMut<HudState>,
     mut panels: Query<(Entity, &SeatPanel, &mut BorderColor)>,
     top: Query<Entity, With<TopBar>>,
@@ -168,18 +205,20 @@ pub fn update_hud(
         commands.entity(entity).with_children(|bar| {
             bar.spawn(text(headline, 17.0, Color::WHITE));
             bar.spawn(text(last, 14.0, Color::srgb(0.7, 0.9, 1.0)));
-            bar.spawn(text(
-                "Space play/pause   Left/Right step   R restart   1-4 speed   S scores   drag/scroll view   T top",
-                11.0,
-                Color::srgb(0.55, 0.7, 0.8),
-            ));
+            if panel.width == 0.0 {
+                bar.spawn(text(
+                    "Space play/pause   Left/Right step   R restart   1-4 speed   S scores   drag/scroll view   T top",
+                    11.0,
+                    Color::srgb(0.55, 0.7, 0.8),
+                ));
+            }
         });
     }
 
-    if hud.shown_cursor == Some(replay.cursor) {
+    if hud.shown == Some((replay.id, replay.cursor)) {
         return;
     }
-    hud.shown_cursor = Some(replay.cursor);
+    hud.shown = Some((replay.id, replay.cursor));
 
     let scores = replay.scores();
     for (entity, panel, _) in &panels {
@@ -306,7 +345,8 @@ fn spawn_final_board(commands: &mut Commands, replay: &Replay) {
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                width: percent(100),
+                left: px(0),
+                right: px(0),
                 height: percent(100),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -314,6 +354,7 @@ fn spawn_final_board(commands: &mut Commands, replay: &Replay) {
             },
             GlobalZIndex(5),
             FinalBoard,
+            Strip,
         ))
         .with_children(|screen| {
             screen

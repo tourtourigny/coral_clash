@@ -2,6 +2,7 @@
 //! a panel per player with their name, score and the pieces they still hold.
 
 mod camera;
+mod editor;
 mod hud;
 mod replay;
 mod scene;
@@ -9,7 +10,8 @@ mod scene;
 use bevy::prelude::*;
 
 pub use camera::OrbitCamera;
-pub use replay::{Replay, SPEEDS, TournamentSummary};
+pub use editor::{BotEditorPlugin, BotLibrary, EXAMPLE_BOTS, EditorStartsOpen, LibraryBot};
+pub use replay::{Replay, SPEEDS, SidePanel, TournamentSummary, ViewInput};
 
 /// Shows the [`Replay`] resource, which must be inserted before the plugin runs.
 #[derive(Default)]
@@ -25,6 +27,8 @@ impl Plugin for CoralViewPlugin {
             })
             .init_resource::<scene::CoralMap>()
             .init_resource::<hud::HudState>()
+            .init_resource::<ViewInput>()
+            .init_resource::<SidePanel>()
             .add_systems(
                 Startup,
                 (scene::spawn_scene, camera::spawn_camera, hud::spawn_hud),
@@ -32,10 +36,19 @@ impl Plugin for CoralViewPlugin {
             .add_systems(
                 Update,
                 (
-                    (replay::replay_controls, replay::advance_replay).chain(),
+                    (
+                        replay::replay_controls.run_if(replay::keyboard_enabled),
+                        replay::advance_replay,
+                    )
+                        .chain(),
                     camera::orbit_camera,
                     scene::animate_decor,
-                    (hud::toggle_final, scene::sync_coral, hud::update_hud)
+                    hud::make_room,
+                    (
+                        hud::toggle_final.run_if(replay::keyboard_enabled),
+                        scene::sync_coral,
+                        hud::update_hud,
+                    )
                         .chain()
                         .after(replay::advance_replay),
                 ),

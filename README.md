@@ -151,6 +151,19 @@ show/hide the ranking, drag to orbit, scroll to zoom, `T` top-down view, `V` def
 
 `--screenshot out.png [--turn N] [--top] [--delay SECONDS]` renders a still offscreen.
 
+### Bot editor
+
+The menu on the right (or `E`) opens the bot editor beside the reef. It lists every example bot
+plus any bot files given on the command line. Click a bot to edit its code, use the seat buttons
+(`N`, `E`, `S`, `W`) to put it in a seat, then **Play match** (or `N` outside the editor) to play
+the four seated bots on the reef. Bots with edits are marked `*`, and **Revert edits** restores
+the original code. Errors are shown under the editor: a bot that fails to compile stops the match,
+and turns that raise an error count as passes. `Tab` indents, a new line keeps the indentation
+(one level more after a `:`), and clicking the reef leaves the editor so the replay keys work
+again. `--editor` starts with the editor open.
+
+Edits live in memory until you quit; saving bots and sharing them with a team come next.
+
 ## Example bots
 
 ### Basic bots

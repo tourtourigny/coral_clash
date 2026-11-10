@@ -56,10 +56,36 @@ pub struct CoralCell {
 
 /// The coral entities on the reef, by board slot.
 #[derive(Resource, Default)]
-pub struct CoralMap(HashMap<usize, Entity>);
+pub struct CoralMap {
+    cells: HashMap<usize, Entity>,
+    /// The [`Replay::id`] the coral was grown for.
+    replay: Option<u64>,
+}
 
 #[derive(Component)]
 pub struct StartShell(PlayerId);
+
+/// The four colours of a seat's coral: body, polyps, last-move glow and start shell.
+fn seat_materials(rgb: [u8; 3]) -> [StandardMaterial; 4] {
+    let base = color_of(rgb);
+    // A little self-glow keeps each bot's colour true under the blue water light.
+    let coral = |light: f32, glow: f32| StandardMaterial {
+        base_color: base.mix(&Color::WHITE, light),
+        emissive: base.to_linear() * glow,
+        perceptual_roughness: 0.55,
+        ..default()
+    };
+    [
+        coral(0.0, 0.35),
+        coral(0.2, 0.45),
+        coral(0.15, 1.2),
+        StandardMaterial {
+            base_color: base,
+            emissive: base.to_linear() * 0.4,
+            ..default()
+        },
+    ]
+}
 
 /// A pearl on the reef. It rests on the tile, then sits on top of the coral that covers it.
 #[derive(Component)]
@@ -180,11 +206,8 @@ pub fn spawn_scene(
         major_radius: 0.28,
     });
     for seat in PlayerId::ALL {
-        let material = materials.add(StandardMaterial {
-            base_color: color_of(replay.seats[seat.index()].color),
-            emissive: color_of(replay.seats[seat.index()].color).to_linear() * 0.4,
-            ..default()
-        });
+        let [.., shell_material] = seat_materials(replay.seats[seat.index()].color);
+        let material = materials.add(shell_material);
         let at = cell_position(board, board.start_cells[seat.index()]);
         commands.spawn((
             Mesh3d(shell.clone()),
@@ -196,22 +219,11 @@ pub fn spawn_scene(
 
     spawn_decor(&mut commands, &mut meshes, &mut materials, radius);
 
-    let seat_material =
-        |materials: &mut Assets<StandardMaterial>, rgb: [u8; 3], light: f32, glow: f32| {
-            let base = color_of(rgb);
-            materials.add(StandardMaterial {
-                base_color: base.mix(&Color::WHITE, light),
-                emissive: base.to_linear() * glow,
-                perceptual_roughness: 0.55,
-                ..default()
-            })
-        };
-    let colors = replay.seats.clone().map(|s| s.color);
+    let all = replay.seats.clone().map(|s| seat_materials(s.color));
     commands.insert_resource(CoralMaterials {
-        // A little self-glow keeps each bot's colour true under the blue water light.
-        body: colors.map(|c| seat_material(&mut materials, c, 0.0, 0.35)),
-        polyp: colors.map(|c| seat_material(&mut materials, c, 0.2, 0.45)),
-        glow: colors.map(|c| seat_material(&mut materials, c, 0.15, 1.2)),
+        body: all.clone().map(|[body, ..]| materials.add(body)),
+        polyp: all.clone().map(|[_, polyp, ..]| materials.add(polyp)),
+        glow: all.map(|[_, _, glow, _]| materials.add(glow)),
         body_mesh: meshes.add(Cuboid::new(0.84, 0.3, 0.84)),
         polyp_mesh: meshes.add(Sphere::new(1.0)),
     });
@@ -337,14 +349,49 @@ pub fn sync_coral(
     replay: Res<Replay>,
     materials: Res<CoralMaterials>,
     mut map: ResMut<CoralMap>,
-    mut shells: Query<(&StartShell, &mut Visibility)>,
+    mut assets: ResMut<Assets<StandardMaterial>>,
+    mut shells: Query<(
+        &StartShell,
+        &mut Visibility,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
     mut pearls: Query<(&Pearl, &mut Transform), Without<CoralCell>>,
     mut cells: Query<(&CoralCell, &mut Transform)>,
-    mut bodies: Query<&mut MeshMaterial3d<StandardMaterial>>,
+    mut bodies: Query<&mut MeshMaterial3d<StandardMaterial>, Without<StartShell>>,
 ) {
     let board = &replay.rules.board;
     let state = replay.state();
     let now = time.elapsed_secs();
+
+    if map.replay != Some(replay.id) {
+        // A new game: clear the reef and repaint every seat in its new bot's colours.
+        for (_, entity) in map.cells.drain() {
+            commands.entity(entity).despawn();
+        }
+        if map.replay.is_some() {
+            for seat in PlayerId::ALL {
+                let [body, polyp, glow, shell] = seat_materials(replay.seats[seat.index()].color);
+                let i = seat.index();
+                for (handle, material) in [
+                    (&materials.body[i], body),
+                    (&materials.polyp[i], polyp),
+                    (&materials.glow[i], glow),
+                ] {
+                    if let Some(mut slot) = assets.get_mut(handle) {
+                        *slot = material;
+                    }
+                }
+                for (owner, _, handle) in &shells {
+                    if owner.0 == seat
+                        && let Some(mut slot) = assets.get_mut(&handle.0)
+                    {
+                        *slot = shell.clone();
+                    }
+                }
+            }
+        }
+        map.replay = Some(replay.id);
+    }
 
     if replay.is_changed() {
         let wanted: HashMap<usize, PlayerId> = state
@@ -353,7 +400,7 @@ pub fn sync_coral(
             .enumerate()
             .filter_map(|(slot, owner)| owner.map(|o| (slot, o)))
             .collect();
-        map.0.retain(|slot, entity| {
+        map.cells.retain(|slot, entity| {
             let keep = wanted.contains_key(slot);
             if !keep {
                 commands.entity(*entity).despawn();
@@ -361,18 +408,18 @@ pub fn sync_coral(
             keep
         });
         for (&slot, &owner) in &wanted {
-            if map.0.contains_key(&slot) {
+            if map.cells.contains_key(&slot) {
                 continue;
             }
             let entity = spawn_coral(&mut commands, &materials, board, slot, owner, now);
-            map.0.insert(slot, entity);
+            map.cells.insert(slot, entity);
         }
         for (pearl, mut transform) in &mut pearls {
             let covered = state.owner(board, pearl.0).is_some();
             let lift = if covered { 0.5 } else { 0.17 };
             transform.translation = cell_position(board, pearl.0) + Vec3::Y * lift;
         }
-        for (shell, mut visibility) in &mut shells {
+        for (shell, mut visibility, _) in &mut shells {
             let covered = state
                 .owner(board, board.start_cells[shell.0.index()])
                 .is_some();

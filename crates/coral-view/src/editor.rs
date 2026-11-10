@@ -1,0 +1,721 @@
+//! The bot editor: a side panel listing every bot, a code editor for the selected one, and a
+//! match runner that puts any four bots on the reef.
+
+use bevy::input_focus::InputFocus;
+use bevy::prelude::*;
+use bevy::text::{EditableText, TextEdit};
+use bevy::window::PrimaryWindow;
+use coral_rules::{PLAYERS, PlayerId};
+use coral_script::{BotScript, play_game, seats_for};
+
+use crate::replay::{Replay, SidePanel, ViewInput};
+use crate::scene::color_of;
+
+/// Width of the open editor panel, in logical pixels.
+pub const PANEL_WIDTH: f32 = 600.0;
+
+const BACKGROUND: Color = Color::srgba(0.02, 0.07, 0.13, 0.96);
+const CODE_BACKGROUND: Color = Color::srgb(0.01, 0.04, 0.08);
+const BUTTON: Color = Color::srgb(0.09, 0.2, 0.3);
+const BUTTON_HOVER: Color = Color::srgb(0.14, 0.3, 0.42);
+const BUTTON_SELECTED: Color = Color::srgb(0.2, 0.45, 0.55);
+const DIM: Color = Color::srgb(0.55, 0.7, 0.8);
+const ERROR: Color = Color::srgb(1.0, 0.55, 0.5);
+const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
+
+/// The example bots that ship with the game.
+pub const EXAMPLE_BOTS: [(&str, &str); 10] = [
+    ("starter", include_str!("../../../bots/starter.py")),
+    (
+        "level1_drifter",
+        include_str!("../../../bots/level1_drifter.py"),
+    ),
+    (
+        "level2_brute",
+        include_str!("../../../bots/level2_brute.py"),
+    ),
+    (
+        "basic_pearl_diver",
+        include_str!("../../../bots/basic_pearl_diver.py"),
+    ),
+    (
+        "level3_blocker",
+        include_str!("../../../bots/level3_blocker.py"),
+    ),
+    (
+        "level4_grower",
+        include_str!("../../../bots/level4_grower.py"),
+    ),
+    (
+        "level5_strategist",
+        include_str!("../../../bots/level5_strategist.py"),
+    ),
+    (
+        "alt_montecarlo",
+        include_str!("../../../bots/alt_montecarlo.py"),
+    ),
+    (
+        "alt_paranoid",
+        include_str!("../../../bots/alt_paranoid.py"),
+    ),
+    (
+        "alt_territory",
+        include_str!("../../../bots/alt_territory.py"),
+    ),
+];
+
+/// One bot in the editor: the code it started with and the code as edited.
+#[derive(Clone, Debug)]
+pub struct LibraryBot {
+    pub name: String,
+    pub original: String,
+    pub source: String,
+}
+
+impl LibraryBot {
+    pub fn new(name: impl Into<String>, source: impl Into<String>) -> Self {
+        let source = source.into();
+        Self {
+            name: name.into(),
+            original: source.clone(),
+            source,
+        }
+    }
+
+    fn edited(&self) -> bool {
+        self.source != self.original
+    }
+}
+
+/// Every bot the editor knows, and which of them sits in each seat for the next match.
+#[derive(Resource, Clone, Debug)]
+pub struct BotLibrary {
+    pub bots: Vec<LibraryBot>,
+    pub seats: [usize; PLAYERS],
+}
+
+impl BotLibrary {
+    /// The example bots plus `extra` files, with `seats` naming a bot per seat by name.
+    /// Unknown seat names fall back to the starter bot.
+    pub fn new(extra: Vec<LibraryBot>, seats: [&str; PLAYERS]) -> Self {
+        let mut bots: Vec<LibraryBot> = EXAMPLE_BOTS
+            .iter()
+            .map(|(name, source)| LibraryBot::new(*name, *source))
+            .collect();
+        for bot in extra {
+            match bots.iter_mut().find(|b| b.name == bot.name) {
+                Some(existing) => *existing = bot,
+                None => bots.push(bot),
+            }
+        }
+        let seats = seats.map(|name| bots.iter().position(|b| b.name == name).unwrap_or(0));
+        Self { bots, seats }
+    }
+}
+
+/// Starts the app with the editor open.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct EditorStartsOpen(pub bool);
+
+#[derive(Resource)]
+struct EditorState {
+    open: bool,
+    /// The bot whose code is in the editor.
+    selected: usize,
+    status: String,
+    status_is_error: bool,
+    /// A match was asked for; it runs next frame, once "Playing..." has been drawn.
+    match_requested: bool,
+    seed: u64,
+    /// The bot list, seats or status changed and need redrawing.
+    dirty: bool,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+enum Action {
+    Open,
+    Close,
+    Select(usize),
+    Seat(usize),
+    Revert,
+    Play,
+}
+
+/// Buttons whose interaction changed this frame.
+type PressedButtons = (Changed<Interaction>, With<Button>);
+
+#[derive(Component)]
+struct Panel;
+
+#[derive(Component)]
+struct Menu;
+
+#[derive(Component)]
+struct BotList;
+
+#[derive(Component)]
+struct SeatRow;
+
+#[derive(Component)]
+struct Status;
+
+#[derive(Component)]
+struct EditorTitle;
+
+#[derive(Component)]
+struct CodeEditor;
+
+pub struct BotEditorPlugin;
+
+impl Plugin for BotEditorPlugin {
+    fn build(&self, app: &mut App) {
+        if !app.world().contains_resource::<BotLibrary>() {
+            app.insert_resource(BotLibrary::new(
+                Vec::new(),
+                [
+                    "level2_brute",
+                    "level3_blocker",
+                    "level4_grower",
+                    "level5_strategist",
+                ],
+            ));
+        }
+        let open = app
+            .world()
+            .get_resource::<EditorStartsOpen>()
+            .is_some_and(|o| o.0);
+        let selected = app
+            .world()
+            .get_resource::<BotLibrary>()
+            .map_or(0, |l| l.seats[0]);
+        app.insert_resource(EditorState {
+            open,
+            selected,
+            status: "Edit a bot, seat it, then Play match. Edits last until you quit.".into(),
+            status_is_error: false,
+            match_requested: false,
+            seed: 1,
+            dirty: true,
+        })
+        .add_systems(Startup, spawn_editor)
+        .add_systems(
+            Update,
+            (
+                (button_colors, handle_actions, hotkeys, run_match).chain(),
+                editor_keys,
+                route_input,
+                (show_panel, redraw).after(run_match),
+            ),
+        );
+    }
+}
+
+fn label(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
+    (
+        Text::new(value),
+        TextFont {
+            font_size: FontSize::Px(size),
+            ..default()
+        },
+        TextColor(color),
+    )
+}
+
+fn button(action: Action, text: impl Into<String>, color: Color) -> impl Bundle {
+    (
+        Button,
+        action,
+        Node {
+            padding: UiRect::axes(px(9), px(5)),
+            border_radius: BorderRadius::all(px(5)),
+            ..default()
+        },
+        BackgroundColor(BUTTON),
+        children![label(text, 13.0, color)],
+    )
+}
+
+fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<EditorState>) {
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(0),
+                top: percent(42),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+                padding: UiRect::all(px(8)),
+                border_radius: BorderRadius::left(px(8)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.09, 0.16, 0.78)),
+            Menu,
+        ))
+        .with_children(|menu| {
+            menu.spawn(label("Menu", 12.0, DIM));
+            menu.spawn(button(Action::Open, "Bot editor (E)", Color::WHITE));
+            menu.spawn(button(Action::Play, "New match (N)", Color::WHITE));
+        });
+
+    let selected = &library.bots[state.selected];
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(0),
+                top: px(0),
+                bottom: px(0),
+                width: px(PANEL_WIDTH),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(8),
+                padding: UiRect::all(px(12)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(BACKGROUND),
+            GlobalZIndex(10),
+            Panel,
+        ))
+        .with_children(|panel| {
+            panel
+                .spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(label("Bot editor", 20.0, Color::WHITE));
+                    row.spawn(button(Action::Close, "Close (E)", Color::WHITE));
+                });
+            panel.spawn(label("Bots - click one to edit it", 12.0, DIM));
+            panel.spawn((
+                Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: px(6),
+                    row_gap: px(6),
+                    ..default()
+                },
+                BotList,
+            ));
+            panel.spawn((label("", 14.0, Color::WHITE), EditorTitle));
+            panel
+                .spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        min_height: px(0),
+                        padding: UiRect::all(px(8)),
+                        border_radius: BorderRadius::all(px(6)),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(CODE_BACKGROUND),
+                ))
+                .with_child((
+                    EditableText {
+                        allow_newlines: true,
+                        ..EditableText::new(&selected.source)
+                    },
+                    TextFont {
+                        font_size: FontSize::Px(13.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.85, 0.93, 0.97)),
+                    Node {
+                        width: percent(100),
+                        height: percent(100),
+                        ..default()
+                    },
+                    CodeEditor,
+                ));
+            panel
+                .spawn(Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(label("Put this bot in seat", 13.0, DIM));
+                    for (seat, letter) in SEAT_LETTERS.into_iter().enumerate() {
+                        row.spawn(button(Action::Seat(seat), letter, Color::WHITE));
+                    }
+                    row.spawn(Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    });
+                    row.spawn(button(Action::Revert, "Revert edits", Color::WHITE));
+                });
+            panel.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
+                    ..default()
+                },
+                SeatRow,
+            ));
+            panel
+                .spawn(Node {
+                    column_gap: px(10),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(button(Action::Play, "Play match", Color::WHITE));
+                    row.spawn(label(
+                        "Tab indents. Click the reef to leave the editor.",
+                        11.0,
+                        DIM,
+                    ));
+                });
+            panel.spawn((label("", 13.0, DIM), Status));
+        });
+}
+
+fn button_colors(
+    state: Res<EditorState>,
+    library: Res<BotLibrary>,
+    mut buttons: Query<(&Interaction, &Action, &mut BackgroundColor), With<Button>>,
+) {
+    for (interaction, action, mut color) in &mut buttons {
+        let selected = match *action {
+            Action::Select(i) => i == state.selected,
+            Action::Seat(seat) => library.seats[seat] == state.selected,
+            _ => false,
+        };
+        let wanted = match interaction {
+            Interaction::Pressed | Interaction::Hovered => BUTTON_HOVER,
+            Interaction::None if selected => BUTTON_SELECTED,
+            Interaction::None => BUTTON,
+        };
+        color.set_if_neq(BackgroundColor(wanted));
+    }
+}
+
+fn editor_text(editors: &Query<&mut EditableText, With<CodeEditor>>) -> Option<String> {
+    editors
+        .single()
+        .ok()
+        .map(|e| e.editor().raw_text().to_string())
+}
+
+/// Copies the editor's text into the selected bot.
+fn store_edits(
+    state: &EditorState,
+    library: &mut BotLibrary,
+    editors: &Query<&mut EditableText, With<CodeEditor>>,
+) {
+    if let Some(text) = editor_text(editors) {
+        library.bots[state.selected].source = text;
+    }
+}
+
+fn load_into_editor(source: &str, editors: &mut Query<&mut EditableText, With<CodeEditor>>) {
+    if let Ok(mut editor) = editors.single_mut() {
+        editor.queue_edit(TextEdit::SelectAll);
+        editor.queue_edit(TextEdit::Insert(source.into()));
+        editor.queue_edit(TextEdit::TextStart(false));
+    }
+}
+
+fn apply(
+    action: Action,
+    state: &mut EditorState,
+    library: &mut BotLibrary,
+    editors: &mut Query<&mut EditableText, With<CodeEditor>>,
+) {
+    store_edits(state, library, editors);
+    match action {
+        Action::Open => state.open = true,
+        Action::Close => state.open = false,
+        Action::Select(i) => {
+            state.selected = i;
+            load_into_editor(&library.bots[i].source, editors);
+        }
+        Action::Seat(seat) => library.seats[seat] = state.selected,
+        Action::Revert => {
+            let bot = &mut library.bots[state.selected];
+            bot.source = bot.original.clone();
+            load_into_editor(&bot.source, editors);
+        }
+        Action::Play => {
+            state.match_requested = true;
+            state.status = "Playing the match...".into();
+            state.status_is_error = false;
+        }
+    }
+    state.dirty = true;
+}
+
+fn handle_actions(
+    mut state: ResMut<EditorState>,
+    mut library: ResMut<BotLibrary>,
+    mut editors: Query<&mut EditableText, With<CodeEditor>>,
+    buttons: Query<(&Interaction, &Action), PressedButtons>,
+) {
+    for (interaction, action) in &buttons {
+        if *interaction == Interaction::Pressed {
+            apply(*action, &mut state, &mut library, &mut editors);
+        }
+    }
+}
+
+fn hotkeys(
+    keys: Res<ButtonInput<KeyCode>>,
+    input: Res<ViewInput>,
+    mut state: ResMut<EditorState>,
+    mut library: ResMut<BotLibrary>,
+    mut editors: Query<&mut EditableText, With<CodeEditor>>,
+) {
+    if !input.keyboard {
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyE) {
+        let action = if state.open {
+            Action::Close
+        } else {
+            Action::Open
+        };
+        apply(action, &mut state, &mut library, &mut editors);
+    }
+    if keys.just_pressed(KeyCode::KeyN) {
+        apply(Action::Play, &mut state, &mut library, &mut editors);
+    }
+}
+
+/// Plays a match between the seated bots and shows it in place of the current game.
+fn run_match(
+    mut commands: Commands,
+    mut state: ResMut<EditorState>,
+    library: Res<BotLibrary>,
+    replay: Res<Replay>,
+    mut frames_waited: Local<u8>,
+) {
+    if !state.match_requested {
+        return;
+    }
+    // Let one frame draw "Playing the match..." before the game blocks this one.
+    if *frames_waited == 0 {
+        *frames_waited = 1;
+        return;
+    }
+    *frames_waited = 0;
+    state.match_requested = false;
+    state.dirty = true;
+
+    let rules = replay.rules.clone();
+    let seed = state.seed;
+    state.seed += 1;
+    let mut bots = Vec::new();
+    for (seat, &index) in library.seats.iter().enumerate() {
+        let bot = &library.bots[index];
+        match BotScript::compile(&rules, &bot.source, seed * 10 + seat as u64) {
+            Ok(script) => bots.push(script),
+            Err(error) => {
+                state.status = format!("{} (seat {}): {error}", bot.name, SEAT_LETTERS[seat]);
+                state.status_is_error = true;
+                return;
+            }
+        }
+    }
+    let mut bots: [BotScript; PLAYERS] = bots.try_into().expect("four bots");
+    let seats = seats_for(&bots);
+    let (_, turns) = play_game(&rules, &mut bots);
+    let errors: Vec<String> = turns
+        .iter()
+        .filter_map(|t| {
+            t.decision
+                .error
+                .as_ref()
+                .map(|e| format!("{}: {e}", seats[t.seat.index()].name))
+        })
+        .collect();
+    let replay = Replay::new(rules, seats, turns);
+    let scores = replay
+        .rules
+        .scores(replay.states.last().expect("final state"));
+    state.status = match errors.first() {
+        Some(first) => format!(
+            "Match {seed} played, with {} bot errors (those turns were passes). First: {first}",
+            errors.len()
+        ),
+        None => format!(
+            "Match {seed} played: {}",
+            PlayerId::ALL
+                .map(|p| format!("{} {}", replay.seats[p.index()].name, scores[p.index()]))
+                .join(", ")
+        ),
+    };
+    state.status_is_error = !errors.is_empty();
+    commands.insert_resource(replay);
+}
+
+/// Tab indents by four spaces, and a new line keeps the indentation of the line above (one level
+/// more after a `:`).
+fn editor_keys(
+    keys: Res<ButtonInput<KeyCode>>,
+    focus: Res<InputFocus>,
+    mut editors: Query<(Entity, &mut EditableText), With<CodeEditor>>,
+) {
+    let Ok((entity, mut editor)) = editors.single_mut() else {
+        return;
+    };
+    if focus.get() != Some(entity) {
+        return;
+    }
+    if keys.just_pressed(KeyCode::Tab) {
+        editor.queue_edit(TextEdit::Insert("    ".into()));
+    }
+    let newline = editor
+        .pending_edits
+        .iter()
+        .position(|e| matches!(e, TextEdit::Insert(s) if s.as_str() == "\n"));
+    if let Some(at) = newline {
+        let text = editor.editor().raw_text();
+        let cursor = editor
+            .editor()
+            .raw_selection()
+            .focus()
+            .index()
+            .min(text.len());
+        let line_start = text[..cursor].rfind('\n').map_or(0, |i| i + 1);
+        let line = &text[line_start..cursor];
+        let mut indent: String = line.chars().take_while(|c| *c == ' ').collect();
+        if line.trim_end().ends_with(':') {
+            indent.push_str("    ");
+        }
+        editor.pending_edits[at] = TextEdit::Insert(format!("\n{indent}").into());
+    }
+}
+
+/// Keeps typing and pointing in the editor from also moving the replay and the camera, and
+/// leaves the editor when the reef is clicked.
+fn route_input(
+    state: Res<EditorState>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut focus: ResMut<InputFocus>,
+    mut input: ResMut<ViewInput>,
+    mut panel_width: ResMut<SidePanel>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    editors: Query<Entity, With<CodeEditor>>,
+) {
+    let width = if state.open { PANEL_WIDTH } else { 0.0 };
+    if panel_width.width != width {
+        panel_width.width = width;
+    }
+    let over_panel = windows
+        .single()
+        .ok()
+        .and_then(|w| w.cursor_position().map(|c| c.x > w.width() - width))
+        .unwrap_or(false);
+    let editing = editors
+        .single()
+        .ok()
+        .is_some_and(|e| focus.get() == Some(e));
+    if editing && !over_panel && mouse.just_pressed(MouseButton::Left) {
+        focus.clear();
+    }
+    let wanted = ViewInput {
+        keyboard: focus.get().is_none(),
+        pointer: !over_panel,
+    };
+    if input.keyboard != wanted.keyboard || input.pointer != wanted.pointer {
+        *input = wanted;
+    }
+}
+
+fn show_panel(
+    state: Res<EditorState>,
+    mut panels: Query<&mut Node, (With<Panel>, Without<Menu>)>,
+    mut menus: Query<&mut Node, (With<Menu>, Without<Panel>)>,
+) {
+    let (panel, menu) = if state.open {
+        (Display::Flex, Display::None)
+    } else {
+        (Display::None, Display::Flex)
+    };
+    for mut node in &mut panels {
+        if node.display != panel {
+            node.display = panel;
+        }
+    }
+    for mut node in &mut menus {
+        if node.display != menu {
+            node.display = menu;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn redraw(
+    mut commands: Commands,
+    mut state: ResMut<EditorState>,
+    library: Res<BotLibrary>,
+    replay: Res<Replay>,
+    lists: Query<Entity, With<BotList>>,
+    seat_rows: Query<Entity, With<SeatRow>>,
+    mut texts: Query<(&mut Text, &mut TextColor)>,
+    status: Query<Entity, With<Status>>,
+    title: Query<Entity, With<EditorTitle>>,
+) {
+    if !state.dirty && !replay.is_changed() {
+        return;
+    }
+    state.dirty = false;
+
+    if let Ok(list) = lists.single() {
+        commands.entity(list).despawn_children();
+        commands.entity(list).with_children(|list| {
+            for (i, bot) in library.bots.iter().enumerate() {
+                let name = if bot.edited() {
+                    format!("{} *", bot.name)
+                } else {
+                    bot.name.clone()
+                };
+                list.spawn(button(Action::Select(i), name, Color::WHITE));
+            }
+        });
+    }
+    if let Ok(row) = seat_rows.single() {
+        commands.entity(row).despawn_children();
+        commands.entity(row).with_children(|row| {
+            for seat in PlayerId::ALL {
+                let bot = &library.bots[library.seats[seat.index()]];
+                let shown = &replay.seats[seat.index()];
+                row.spawn(Node {
+                    column_gap: px(8),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|line| {
+                    line.spawn(label(
+                        format!("{} {:<6}", SEAT_LETTERS[seat.index()], seat.seat()),
+                        13.0,
+                        DIM,
+                    ));
+                    line.spawn((
+                        Node {
+                            width: px(10),
+                            height: px(10),
+                            border_radius: BorderRadius::all(px(5)),
+                            ..default()
+                        },
+                        BackgroundColor(color_of(shown.color)),
+                    ));
+                    let edited = if bot.edited() { " (edited)" } else { "" };
+                    line.spawn(label(
+                        format!("{}{edited}   now showing: {}", bot.name, shown.name),
+                        13.0,
+                        Color::WHITE,
+                    ));
+                });
+            }
+        });
+    }
+    if let Some(Ok((mut text, mut color))) = status.single().ok().map(|e| texts.get_mut(e)) {
+        text.0.clone_from(&state.status);
+        color.0 = if state.status_is_error { ERROR } else { DIM };
+    }
+    if let Some(Ok((mut text, _))) = title.single().ok().map(|e| texts.get_mut(e)) {
+        let bot = &library.bots[state.selected];
+        text.0 = format!("Editing {}.py", bot.name);
+    }
+}

@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use bevy::prelude::*;
 use coral_rules::{GameState, Move, PLAYERS, PlayerId, Rules};
 use coral_script::{Seat, Standing, Turn};
@@ -5,9 +7,13 @@ use coral_script::{Seat, Standing, Turn};
 /// Turns shown per second at each speed key.
 pub const SPEEDS: [f32; 4] = [1.0, 2.0, 4.0, 8.0];
 
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
 /// A finished game shown turn by turn: every state is kept, so stepping back and forth is free.
 #[derive(Resource)]
 pub struct Replay {
+    /// Different for every replay, so the view can tell when a new game replaced the old one.
+    pub id: u64,
     pub rules: Rules,
     pub seats: [Seat; PLAYERS],
     pub turns: Vec<Turn>,
@@ -44,6 +50,7 @@ impl Replay {
             states.push(next);
         }
         Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             rules,
             seats,
             turns,
@@ -113,6 +120,33 @@ impl Replay {
         order.sort_by(|a, b| scores[b.index()].cmp(&scores[a.index()]));
         order
     }
+}
+
+/// Whether the view reacts to the keyboard and the mouse. Turned off while the player types in the
+/// bot editor or points at it.
+#[derive(Resource, Clone, Copy)]
+pub struct ViewInput {
+    pub keyboard: bool,
+    pub pointer: bool,
+}
+
+impl Default for ViewInput {
+    fn default() -> Self {
+        Self {
+            keyboard: true,
+            pointer: true,
+        }
+    }
+}
+
+/// Logical pixels on the right of the window covered by a side panel; the view keeps clear of them.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct SidePanel {
+    pub width: f32,
+}
+
+pub fn keyboard_enabled(input: Res<ViewInput>) -> bool {
+    input.keyboard
 }
 
 pub fn advance_replay(time: Res<Time>, mut replay: ResMut<Replay>) {

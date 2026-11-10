@@ -6,6 +6,10 @@
 //! cargo run --release -- --screenshot out.png [--turn N] [--delay SECONDS] [--top] [...]
 //! ```
 //!
+//! `E` (or the menu on the right) opens the bot editor: every example bot and every bot file given
+//! on the command line, a code editor, seat buttons and a match runner. `--editor` starts with it
+//! open.
+//!
 //! The standard reef is the 14-wide garden with rocks and pearls. `--garden` plays the 13-wide
 //! garden and `--plain` the 12-wide reef without rocks or pearls.
 //!
@@ -20,7 +24,10 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{ExitCondition, WindowResolution};
 use coral_rules::{PLAYERS, PlayerId, Rules, RulesConfig};
 use coral_script::{Agreement, BotScript, play_game, run_tournament, seats_for};
-use coral_view::{CoralViewPlugin, OrbitCamera, Replay, TournamentSummary};
+use coral_view::{
+    BotEditorPlugin, BotLibrary, CoralViewPlugin, EditorStartsOpen, LibraryBot, OrbitCamera,
+    Replay, TournamentSummary,
+};
 
 const DEFAULT_BOTS: [&str; PLAYERS] = [
     "bots/level2_brute.py",
@@ -41,6 +48,7 @@ struct Options {
     top: bool,
     garden: bool,
     plain: bool,
+    editor: bool,
 }
 
 fn options() -> Options {
@@ -55,6 +63,7 @@ fn options() -> Options {
         top: false,
         garden: false,
         plain: false,
+        editor: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -69,13 +78,21 @@ fn options() -> Options {
             "--top" => options.top = true,
             "--garden" => options.garden = true,
             "--plain" => options.plain = true,
+            "--editor" => options.editor = true,
             _ => options.files.push(arg),
         }
     }
     options
 }
 
-fn build_replay(options: &Options) -> Result<Replay, String> {
+fn bot_name(path: &str) -> &str {
+    std::path::Path::new(path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(path)
+}
+
+fn build_replay(options: &Options) -> Result<(Replay, BotLibrary), String> {
     let paths: [String; PLAYERS] = std::array::from_fn(|i| {
         options
             .files
@@ -88,6 +105,12 @@ fn build_replay(options: &Options) -> Result<Replay, String> {
         sources.push(std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?);
     }
     let sources: [String; PLAYERS] = sources.try_into().expect("four bots");
+    let extra = paths
+        .iter()
+        .zip(&sources)
+        .map(|(path, source)| LibraryBot::new(bot_name(path), source.clone()))
+        .collect();
+    let library = BotLibrary::new(extra, std::array::from_fn(|i| bot_name(&paths[i])));
     let rules = Rules::new(if options.plain {
         RulesConfig::plain()
     } else if options.garden {
@@ -128,7 +151,7 @@ fn build_replay(options: &Options) -> Result<Replay, String> {
             colors,
             agreement,
         });
-        Ok(replay)
+        Ok((replay, library))
     } else {
         let mut bots: Vec<BotScript> = Vec::new();
         for seat in PlayerId::ALL {
@@ -140,7 +163,7 @@ fn build_replay(options: &Options) -> Result<Replay, String> {
         let mut bots: [BotScript; PLAYERS] = bots.try_into().expect("four bots");
         let seats = seats_for(&bots);
         let (_, turns) = play_game(&rules, &mut bots);
-        Ok(Replay::new(rules, seats, turns))
+        Ok((Replay::new(rules, seats, turns), library))
     }
 }
 
@@ -155,8 +178,8 @@ struct ScreenshotRequest {
 
 fn main() -> ExitCode {
     let options = options();
-    let mut replay = match build_replay(&options) {
-        Ok(replay) => replay,
+    let (mut replay, library) = match build_replay(&options) {
+        Ok(built) => built,
         Err(error) => {
             eprintln!("{error}");
             return ExitCode::FAILURE;
@@ -188,7 +211,9 @@ fn main() -> ExitCode {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(window))
         .insert_resource(replay)
-        .add_plugins(CoralViewPlugin);
+        .insert_resource(library)
+        .insert_resource(EditorStartsOpen(options.editor))
+        .add_plugins((CoralViewPlugin, BotEditorPlugin));
 
     if let Some(path) = options.screenshot {
         let (width, height) = SCREENSHOT_SIZE;

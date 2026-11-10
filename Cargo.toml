@@ -18,6 +18,10 @@ bevy = { version = "=0.19.1", default-features = false, features = [
     "webgl2",
     "3d_bevy_render",
     "ui_bevy_render",
+    # The bot editor: text input, clicking into it, and copy/paste.
+    "bevy_ui_widgets",
+    "ui_picking",
+    "system_clipboard",
 ] }
 # Loads the Wayland libraries at runtime, so building needs no Wayland development packages.
 winit = { version = "0.30", default-features = false, features = ["wayland-dlopen"] }
