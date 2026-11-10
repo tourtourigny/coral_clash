@@ -12,6 +12,8 @@ mod board;
 mod piece;
 mod rules;
 
-pub use board::{Board, Cell, PLAYERS, PlayerId, RulesConfig, StartLayout, rotate_clockwise};
+pub use board::{
+    Board, Cell, PLAYERS, PlayerId, RulesConfig, StartLayout, mirrored, rotate_clockwise,
+};
 pub use piece::{Piece, PieceDef, standard_pieces};
 pub use rules::{Ending, GameState, Move, MoveError, Placement, Rules};

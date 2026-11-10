@@ -27,6 +27,31 @@ play the reef ends about two-thirds full, and players cover 17 to 20 cells on av
 
 Each bot will choose its own displayed name and coral colour.
 
+### Rocks and pearls (the garden reef)
+
+`RulesConfig::garden()` is a 13-wide reef with 13 rocks (cells nobody can cover) and 8 pearls
+(+3 points to whoever covers them), mirrored across both axes so every corner faces the same
+layout:
+
+```text
+        . . . . .
+    . . . . # . . . .
+  . n . . . # . . . e .
+  . . . . . . . . . . .
+. . . . # . o . # . . . .
+. . . . . o . o . . . . .
+. # # . o . # . o . # # .
+. . . . . o . o . . . . .
+. . . . # . o . # . . . .
+  . . . . . . . . . . .
+  . w . . . # . . . s .
+    . . . . # . . . .
+        . . . . .
+```
+
+Bots see the layout as `ROCKS`, `PEARLS` and `PEARL_POINTS`; rocks read as `-2` in `board(state)`,
+and every move has `points` (its cells plus any pearl bonus) next to `size`.
+
 ## Layout
 
 | Path | What it is |
@@ -108,7 +133,8 @@ cargo run --release -- [--seed N] [A.py B.py C.py D.py]          # one game
 cargo run --release -- --tournament [--rounds N] [A.py ...]        # a mini tournament's example game
 ```
 
-Missing bots default to the Brute, Blocker, Grower and Strategist. The game is played first, then
+Missing bots default to the Brute, Blocker, Grower and Strategist. `--garden` plays on the reef with
+rocks and pearls (also accepted by the tournament example). The game is played first, then
 shown turn by turn: coral grows out of the reef in each bot's colour, and the last move glows. Each
 player's corner shows their name, score and the pieces they still hold, framed while it is their
 turn. At the end a ranking appears; in tournament mode it also shows the averages over every
@@ -213,6 +239,13 @@ a level 3 that skips half its turns, and level 5, in four-player games and in tw
 
 ```bash
 cargo run --release -p coral-script --example gap -- 400
+```
+
+`layouts` (in `coral-script`) measures every bot against three Blockers on the plain 12 and 13-wide
+reefs, rocks only, pearls only and the full garden, to see which layout spreads the bots apart:
+
+```bash
+cargo run --release -p coral-script --example layouts -- 400
 ```
 
 `skill` plays line-ups of different bots (expert, greedy, random, and bots that skip half their

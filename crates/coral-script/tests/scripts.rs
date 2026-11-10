@@ -284,3 +284,23 @@ fn a_monte_carlo_bot_replays_identically_from_its_seed() {
     };
     assert_eq!(play(), play());
 }
+
+#[test]
+fn bots_see_rocks_pearls_and_the_points_a_move_is_worth() {
+    let rules = Rules::new(coral_rules::RulesConfig::garden());
+    let mut script = bot(
+        &rules,
+        r#"
+def decide(state):
+    grid = board(state)
+    print(len(ROCKS), len(PEARLS), PEARL_POINTS)
+    print(grid[ROCKS[0][1]][ROCKS[0][0]], grid[PEARLS[0][1]][PEARLS[0][0]])
+    moves = legal_moves(state)
+    print(all([m.points == m.size + PEARL_POINTS * len([c for c in m.cells if c in PEARLS]) for m in moves]))
+    return PASS
+"#,
+    );
+    let decision = script.decide(&rules, &rules.initial_state(), PlayerId(0), &plain_seats());
+    assert_eq!(decision.error, None);
+    assert_eq!(decision.output, "13 8 3\n-2 None\nTrue\n");
+}

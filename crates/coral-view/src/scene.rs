@@ -61,6 +61,10 @@ pub struct CoralMap(HashMap<usize, Entity>);
 #[derive(Component)]
 pub struct StartShell(PlayerId);
 
+/// A pearl on the reef. It rests on the tile, then sits on top of the coral that covers it.
+#[derive(Component)]
+pub struct Pearl(Cell);
+
 #[derive(Component)]
 pub struct Seaweed {
     phase: f32,
@@ -125,6 +129,48 @@ pub fn spawn_scene(
             Mesh3d(tile.clone()),
             MeshMaterial3d(material),
             Transform::from_translation(cell_position(board, cell) - Vec3::Y * 0.1),
+        ));
+    }
+
+    // Rocks: boulders that fill their cell of the reef bed.
+    let boulder = meshes.add(Sphere::new(1.0));
+    let stone = materials.add(StandardMaterial {
+        base_color: Color::srgb_u8(92, 88, 80),
+        perceptual_roughness: 1.0,
+        ..default()
+    });
+    for &rock in &board.rocks {
+        let at = cell_position(board, rock);
+        let lean = hash01(rock.x.into(), rock.y.into(), 50);
+        commands.spawn((
+            Mesh3d(tile.clone()),
+            MeshMaterial3d(stone.clone()),
+            Transform::from_translation(at - Vec3::Y * 0.1),
+        ));
+        commands.spawn((
+            Mesh3d(boulder.clone()),
+            MeshMaterial3d(stone.clone()),
+            Transform::from_translation(at + Vec3::Y * 0.12)
+                .with_rotation(Quat::from_rotation_y(lean * 3.0))
+                .with_scale(Vec3::new(0.5, 0.42 + 0.1 * lean, 0.45)),
+        ));
+    }
+
+    // Pearls: glowing white, so they read from any angle.
+    let pearl_mesh = meshes.add(Sphere::new(0.17));
+    let nacre = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.97, 0.95, 1.0),
+        emissive: LinearRgba::rgb(0.5, 0.5, 0.6),
+        metallic: 0.3,
+        perceptual_roughness: 0.15,
+        ..default()
+    });
+    for &pearl in &board.pearls {
+        commands.spawn((
+            Mesh3d(pearl_mesh.clone()),
+            MeshMaterial3d(nacre.clone()),
+            Transform::from_translation(cell_position(board, pearl) + Vec3::Y * 0.17),
+            Pearl(pearl),
         ));
     }
 
@@ -292,6 +338,7 @@ pub fn sync_coral(
     materials: Res<CoralMaterials>,
     mut map: ResMut<CoralMap>,
     mut shells: Query<(&StartShell, &mut Visibility)>,
+    mut pearls: Query<(&Pearl, &mut Transform), Without<CoralCell>>,
     mut cells: Query<(&CoralCell, &mut Transform)>,
     mut bodies: Query<&mut MeshMaterial3d<StandardMaterial>>,
 ) {
@@ -319,6 +366,11 @@ pub fn sync_coral(
             }
             let entity = spawn_coral(&mut commands, &materials, board, slot, owner, now);
             map.0.insert(slot, entity);
+        }
+        for (pearl, mut transform) in &mut pearls {
+            let covered = state.owner(board, pearl.0).is_some();
+            let lift = if covered { 0.5 } else { 0.17 };
+            transform.translation = cell_position(board, pearl.0) + Vec3::Y * lift;
         }
         for (shell, mut visibility) in &mut shells {
             let covered = state

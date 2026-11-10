@@ -48,6 +48,11 @@ pub struct RulesConfig {
     /// Which seats take part. A seat that does not play is skipped in turn order and its start
     /// cell is free for anyone.
     pub seats: [bool; PLAYERS],
+    /// Cells inside the reef that nobody can cover.
+    pub rocks: Vec<Cell>,
+    /// Cells worth `pearl_points` extra to whoever covers them.
+    pub pearls: Vec<Cell>,
+    pub pearl_points: u32,
 }
 
 impl Default for RulesConfig {
@@ -70,6 +75,21 @@ impl RulesConfig {
             pieces: standard_pieces(),
             stall_rounds: 3,
             seats: [true; PLAYERS],
+            rocks: Vec::new(),
+            pearls: Vec::new(),
+            pearl_points: 3,
+        }
+    }
+
+    /// The 13-wide reef with rocks and pearls, laid out the same way from every corner: the
+    /// layout is mirrored across both axes. A rock sits in the centre, short rock walls separate
+    /// neighbouring corners, one rock sits on each diagonal, and eight pearls ring the middle.
+    pub fn garden() -> Self {
+        let width = 13;
+        Self {
+            rocks: mirrored(width, &[(6, 6), (6, 1), (6, 2), (1, 6), (2, 6), (4, 4)]),
+            pearls: mirrored(width, &[(6, 4), (4, 6), (5, 5)]),
+            ..Self::sized(width, StartLayout::Diagonal)
         }
     }
 
@@ -81,6 +101,25 @@ impl RulesConfig {
             ..Self::sized(width, StartLayout::Diagonal)
         }
     }
+}
+
+/// `cells` mirrored across both axes of a `width`-wide board, without duplicates.
+pub fn mirrored(width: u8, cells: &[(i8, i8)]) -> Vec<Cell> {
+    let last = width as i8 - 1;
+    let mut all: Vec<Cell> = cells
+        .iter()
+        .flat_map(|&(x, y)| {
+            [
+                Cell::new(x, y),
+                Cell::new(last - x, y),
+                Cell::new(x, last - y),
+                Cell::new(last - x, last - y),
+            ]
+        })
+        .collect();
+    all.sort();
+    all.dedup();
+    all
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -126,6 +165,9 @@ pub struct Board {
     pub start_cells: [Cell; PLAYERS],
     /// Which seats take part, by [`PlayerId::index`].
     pub playing: [bool; PLAYERS],
+    /// Unplayable cells inside the reef.
+    pub rocks: Vec<Cell>,
+    pub pearls: Vec<Cell>,
 }
 
 impl Board {
@@ -141,12 +183,25 @@ impl Board {
                     dx * dx + dy * dy <= config.radius * config.radius;
             }
         }
+        let slot = |cell: Cell| cell.y as usize * usize::from(width) + cell.x as usize;
+        for &rock in &config.rocks {
+            assert!(on_board[slot(rock)], "rock {rock:?} is outside the reef");
+            on_board[slot(rock)] = false;
+        }
+        for &pearl in &config.pearls {
+            assert!(
+                on_board[slot(pearl)],
+                "pearl {pearl:?} is not on a playable cell"
+            );
+        }
 
         let mut board = Self {
             width,
             on_board,
             start_cells: [Cell::new(0, 0); PLAYERS],
             playing: config.seats,
+            rocks: config.rocks.clone(),
+            pearls: config.pearls.clone(),
         };
 
         // The first player's start cell; the others are the same cell turned a quarter clockwise
@@ -163,6 +218,10 @@ impl Board {
                 .find(|&cell| board.contains(cell))
                 .expect("the diagonal crosses the board"),
         };
+        assert!(
+            !board.rocks.contains(&first),
+            "a start cell is under a rock"
+        );
         board.start_cells[0] = first;
         for i in 1..PLAYERS {
             board.start_cells[i] = rotate_clockwise(board.start_cells[i - 1], width);
@@ -197,6 +256,14 @@ impl Board {
 
     pub fn slots(&self) -> usize {
         self.on_board.len()
+    }
+
+    pub fn is_rock(&self, cell: Cell) -> bool {
+        self.rocks.contains(&cell)
+    }
+
+    pub fn is_pearl(&self, cell: Cell) -> bool {
+        self.pearls.contains(&cell)
     }
 
     /// The playing seat whose start cell this is.

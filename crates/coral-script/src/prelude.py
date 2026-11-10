@@ -16,7 +16,8 @@ def _move_tuple(move):
 
 
 def board(state):
-    """The reef as rows: board(state)[y][x] is a seat number (0-3), None (empty) or -1 (off the reef)."""
+    """The reef as rows: board(state)[y][x] is a seat number (0-3), None (empty), -1 (off the reef)
+    or -2 (a rock)."""
     return _board(state.id)
 
 
@@ -53,3 +54,4 @@ def playout(state, policy="biggest"):
 
 
 PIECES = _pieces()
+ROCKS, PEARLS, PEARL_POINTS = _layout()

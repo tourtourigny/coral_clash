@@ -9,7 +9,7 @@
 
 use std::process::ExitCode;
 
-use coral_rules::{PLAYERS, Rules, RulesConfig, StartLayout};
+use coral_rules::{PLAYERS, PlayerId, Rules, RulesConfig, StartLayout};
 use coral_script::{Agreement, run_tournament};
 
 const STARTER: &str = include_str!("../../../bots/starter.py");
@@ -19,6 +19,7 @@ fn main() -> ExitCode {
     let mut rounds = 1;
     let mut seed = 1;
     let mut width = 12;
+    let mut garden = false;
     let mut files = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -26,6 +27,7 @@ fn main() -> ExitCode {
             "--rounds" => rounds = args.next().and_then(|s| s.parse().ok()).unwrap_or(rounds),
             "--seed" => seed = args.next().and_then(|s| s.parse().ok()).unwrap_or(seed),
             "--width" => width = args.next().and_then(|s| s.parse().ok()).unwrap_or(width),
+            "--garden" => garden = true,
             _ => files.push(arg),
         }
     }
@@ -52,8 +54,13 @@ fn main() -> ExitCode {
     }
     let sources: [String; PLAYERS] = sources.try_into().expect("four bots");
 
-    let rules = Rules::new(RulesConfig::sized(width, StartLayout::Diagonal));
-    let maximum: u32 = rules.pieces.iter().map(|p| p.size as u32).sum();
+    let config = if garden {
+        RulesConfig::garden()
+    } else {
+        RulesConfig::sized(width, StartLayout::Diagonal)
+    };
+    let width = config.width;
+    let rules = Rules::new(config);
     let tournament = match run_tournament(&rules, &sources, rounds, seed) {
         Ok(tournament) => tournament,
         Err((entrant, error)) => {
@@ -69,17 +76,26 @@ fn main() -> ExitCode {
         if rounds == 1 { "" } else { "s" }
     );
     println!(
-        "{:<5} {:<26} {:>7} {:>5} {:>6} {:>6} {:>10} {:>8}",
-        "rank", "bot", "average", "best", "worst", "wins", "avg place", "maximum"
+        "{:<5} {:<26} {:>7} {:>5} {:>6} {:>6} {:>10} {:>10}",
+        "rank", "bot", "average", "best", "worst", "wins", "avg place", "all placed"
     );
     for (rank, standing) in tournament.standings.iter().enumerate() {
         let maxed = tournament
             .games
             .iter()
-            .filter(|g| g.scores[standing.entrant] == maximum)
+            .filter(|g| {
+                let seat = g
+                    .seating
+                    .iter()
+                    .position(|&e| e == standing.entrant)
+                    .unwrap();
+                rules
+                    .remaining_pieces(&g.state, PlayerId(seat as u8))
+                    .is_empty()
+            })
             .count();
         println!(
-            "{:<5} {:<26} {:>7.2} {:>5} {:>6} {:>6.1} {:>10.2} {:>7.1}%",
+            "{:<5} {:<26} {:>7.2} {:>5} {:>6} {:>6.1} {:>10.2} {:>9.1}%",
             rank + 1,
             names[standing.entrant],
             standing.average,

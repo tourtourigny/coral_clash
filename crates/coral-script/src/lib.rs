@@ -41,7 +41,8 @@ except NameError:
 (__name, __color)
 ";
 const SCRIPT_NAME: &str = "bot.py";
-const HOST_FUNCTIONS: [&str; 8] = [
+const HOST_FUNCTIONS: [&str; 9] = [
+    "_layout",
     "_playout",
     "_board",
     "_legal_moves",
@@ -454,6 +455,9 @@ impl<'a> Host<'a> {
         let rules = self.rules;
         if name == "_pieces" {
             return values::pieces(rules).into();
+        }
+        if name == "_layout" {
+            return values::layout(rules).into();
         }
         let Some(id) = args
             .arg(0)

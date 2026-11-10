@@ -462,3 +462,61 @@ fn two_player_games_on_smaller_boards_end_and_keep_legal_moves_exact() {
         }
     }
 }
+
+#[test]
+fn the_garden_layout_is_mirrored_across_both_axes() {
+    let rules = Rules::new(RulesConfig::garden());
+    let board = &rules.board;
+    let last = board.width as i8 - 1;
+    let mirror_x = |c: Cell| Cell::new(last - c.x, c.y);
+    let mirror_y = |c: Cell| Cell::new(c.x, last - c.y);
+    for &rock in &board.rocks {
+        assert!(
+            board.is_rock(mirror_x(rock)) && board.is_rock(mirror_y(rock)),
+            "{rock:?}"
+        );
+    }
+    for &pearl in &board.pearls {
+        assert!(board.is_pearl(mirror_x(pearl)) && board.is_pearl(mirror_y(pearl)));
+    }
+    let starts: BTreeSet<Cell> = board.start_cells.into_iter().collect();
+    for &start in &starts {
+        assert!(starts.contains(&mirror_x(start)) && starts.contains(&mirror_y(start)));
+    }
+    assert!(!board.contains(board.rocks[0]), "rocks are not playable");
+}
+
+#[test]
+fn pearls_add_their_bonus_to_whoever_covers_them() {
+    let rules = Rules::new(RulesConfig::garden());
+    let end = random_game(&rules, 4, |_| {});
+    let mut expected = [0u32; PLAYERS];
+    for cell in rules.board.cells() {
+        if let Some(owner) = end.owner(&rules.board, cell) {
+            expected[owner.index()] += 1;
+            if rules.board.is_pearl(cell) {
+                expected[owner.index()] += rules.config.pearl_points;
+            }
+        }
+    }
+    assert_eq!(rules.scores(&end), expected);
+}
+
+#[test]
+fn legal_moves_stay_exact_around_rocks() {
+    let rules = Rules::new(RulesConfig::garden());
+    for seed in 0..4 {
+        random_game(&rules, seed, |state| {
+            if state.is_over() {
+                return;
+            }
+            for player in PlayerId::ALL {
+                let moves = rules.legal_moves_for(state, player);
+                assert_eq!(moves, brute_force_moves(&rules, state, player));
+                for mv in moves {
+                    assert!(rules.cells_of(mv).unwrap().all(|c| !rules.board.is_rock(c)));
+                }
+            }
+        });
+    }
+}

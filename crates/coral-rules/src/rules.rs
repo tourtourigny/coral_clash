@@ -381,11 +381,17 @@ impl Rules {
         next
     }
 
-    /// Each player's score in `state`: the number of board cells covered by their coral.
+    /// Each player's score in `state`: the number of board cells covered by their coral, plus the
+    /// pearl bonus for every pearl they cover.
     pub fn scores(&self, state: &GameState) -> [u32; PLAYERS] {
         let mut scores = [0; PLAYERS];
         for owner in state.cells.iter().flatten() {
             scores[owner.index()] += 1;
+        }
+        for &pearl in &self.board.pearls {
+            if let Some(owner) = state.owner(&self.board, pearl) {
+                scores[owner.index()] += self.config.pearl_points;
+            }
         }
         scores
     }
@@ -398,17 +404,22 @@ impl Rules {
     }
 
     /// A plain-text picture of the board, for logs and debugging. Rows top to bottom; `N E S W`
-    /// for each player's coral, `.` for empty cells and lower-case letters for unused start cells.
+    /// for each player's coral, `.` for empty cells, lower-case letters for unused start cells, `#`
+    /// for rocks and `o` for uncovered pearls.
     pub fn render(&self, state: &GameState) -> String {
         let mut text = String::new();
         let w = self.board.width as i8;
         for y in 0..w {
             for x in 0..w {
                 let cell = Cell::new(x, y);
-                let symbol = if !self.board.contains(cell) {
+                let symbol = if self.board.is_rock(cell) {
+                    '#'
+                } else if !self.board.contains(cell) {
                     ' '
                 } else if let Some(owner) = state.owner(&self.board, cell) {
                     ['N', 'E', 'S', 'W'][owner.index()]
+                } else if self.board.is_pearl(cell) {
+                    'o'
                 } else if let Some(owner) = self.board.start_owner(cell) {
                     ['n', 'e', 's', 'w'][owner.index()]
                 } else {

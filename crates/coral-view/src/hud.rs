@@ -218,7 +218,7 @@ pub fn update_hud(
             .with_children(|row| {
                 row.spawn(text(scores[seat.index()].to_string(), 34.0, Color::WHITE));
                 row.spawn(text(
-                    format!("cells   {} pieces left", remaining.len()),
+                    format!("points   {} pieces left", remaining.len()),
                     12.0,
                     Color::srgb(0.6, 0.75, 0.85),
                 ));

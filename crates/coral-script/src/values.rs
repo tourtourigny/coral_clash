@@ -83,7 +83,9 @@ pub fn board(rules: &Rules, state: &GameState) -> MontyObject {
     MontyObject::list((0..width).map(|y| {
         MontyObject::list((0..width).map(|x| {
             let cell = Cell::new(x, y);
-            if !rules.board.contains(cell) {
+            if rules.board.is_rock(cell) {
+                int(-2)
+            } else if !rules.board.contains(cell) {
                 int(-1)
             } else {
                 state
@@ -102,6 +104,7 @@ pub fn moves(rules: &Rules, moves: &[Placement]) -> MontyObject {
     MontyObject::list(moves.iter().map(|&placement| {
         let piece = &rules.pieces[usize::from(placement.piece)];
         let covered: Vec<Cell> = rules.cells_of(placement).expect("legal").collect();
+        let pearls = covered.iter().filter(|&&c| rules.board.is_pearl(c)).count() as u32;
         named(
             "Move",
             [
@@ -110,10 +113,23 @@ pub fn moves(rules: &Rules, moves: &[Placement]) -> MontyObject {
                 ("x", int(placement.x)),
                 ("y", int(placement.y)),
                 ("size", int(piece.size as i64)),
+                (
+                    "points",
+                    int(piece.size as i64 + i64::from(pearls * rules.config.pearl_points)),
+                ),
                 ("cells", cells(&covered)),
             ],
         )
     }))
+}
+
+/// `ROCKS`, `PEARLS` and `PEARL_POINTS`: the fixed layout of the reef.
+pub fn layout(rules: &Rules) -> MontyObject {
+    MontyObject::tuple([
+        cells(&rules.board.rocks),
+        cells(&rules.board.pearls),
+        int(rules.config.pearl_points),
+    ])
 }
 
 /// `PIECES`: every piece by name, with its size and cells as listed in the rules.
