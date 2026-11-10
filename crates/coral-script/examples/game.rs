@@ -68,7 +68,7 @@ fn main() -> ExitCode {
     for seat in PlayerId::ALL {
         let shown = &seats[seat.index()];
         println!(
-            "{} {:<24} {} {:>2} cells, pieces left: {}",
+            "{} {:<24} {} {:>2} points, pieces left: {}",
             ["N", "E", "S", "W"][seat.index()],
             shown.name,
             shown.hex_color(),

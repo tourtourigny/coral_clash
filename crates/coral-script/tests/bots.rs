@@ -37,10 +37,11 @@ fn every_bundled_bot_plays_a_whole_game_without_errors() {
     assert!(checked >= 6, "found {checked} bots");
 }
 
-/// Each level beats three copies of the level below over every seating.
+/// Each level beats three copies of the level below over every seating, on the plain 12-wide reef
+/// the ladder was tuned on.
 #[test]
 fn each_level_beats_the_level_below() {
-    let rules = Rules::new(RulesConfig::default());
+    let rules = Rules::new(RulesConfig::plain());
     for pair in LADDER.windows(2) {
         let [(lower, lower_source), (higher, higher_source)] = pair else {
             unreachable!()

@@ -55,13 +55,20 @@ pub struct RulesConfig {
     pub pearl_points: u32,
 }
 
+/// The standard game: the 14-wide garden reef with rocks and pearls ([`RulesConfig::garden_xl`]).
 impl Default for RulesConfig {
     fn default() -> Self {
-        Self::with_start(StartLayout::Diagonal)
+        Self::garden_xl()
     }
 }
 
 impl RulesConfig {
+    /// The 12-wide reef with diagonal starts and no rocks or pearls: the first standard layout,
+    /// on which the level 1 to 5 bots were tuned.
+    pub fn plain() -> Self {
+        Self::with_start(StartLayout::Diagonal)
+    }
+
     pub fn with_start(start: StartLayout) -> Self {
         Self::sized(12, start)
     }

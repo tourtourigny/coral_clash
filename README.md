@@ -14,15 +14,17 @@ round reef bed; the player whose coral covers the most cells wins.
 - **Growing:** every later piece must touch your own coral at a corner, and must never share an
   edge with it. Touching other players' coral is allowed anywhere.
 - **End:** when no player can place a piece, or after three full rounds in which nobody placed one.
-- **Score:** the number of cells your coral covers at that moment.
+- **Score:** the number of cells your coral covers at that moment, plus 3 for each pearl it covers.
 
-The standard game uses the 12-wide reef with **diagonal** starts, chosen after the balance
-experiments below. Three start layouts are available to compare: **centre** (four start cells around the middle,
+The standard game is the **XL garden**: a 14-wide reef with diagonal starts, rocks and pearls (see
+below). It is what `RulesConfig::default()`, the viewer, the game runner and the tournament example
+use. `RulesConfig::plain()` is the earlier standard, the 12-wide reef with **diagonal** starts and
+no rocks or pearls, chosen after the balance experiments below. Three start layouts are available to compare: **centre** (four start cells around the middle,
 one towards each side), **edge** (one start cell on the rim at the middle of each side) and
 **diagonal** (one start cell on the rim on each diagonal). `RulesConfig::sized(width, layout)`
 builds other board sizes.
 
-The pieces add up to 156 cells for a 112-cell reef, so no game can place everything. In random
+On the plain reef the pieces add up to 156 cells for 112 cells, so no game can place everything. In random
 play the reef ends about two-thirds full, and players cover 17 to 20 cells on average.
 
 Each bot will choose its own displayed name and coral colour.
@@ -49,8 +51,7 @@ layout:
         . . . . .
 ```
 
-`RulesConfig::garden_xl()` is the same layout on a 14-wide reef (`--garden-xl` in the viewer and the
-tournament example). With an even width the mirror axes run between two columns, so the centre
+`RulesConfig::garden_xl()`, the standard game, is the same layout on a 14-wide reef. With an even width the mirror axes run between two columns, so the centre
 rock is a 2 by 2 block, the walls are two cells thick and 12 pearls ring the middle: 24 rocks and
 132 playable cells.
 
@@ -138,8 +139,8 @@ cargo run --release -- [--seed N] [A.py B.py C.py D.py]          # one game
 cargo run --release -- --tournament [--rounds N] [A.py ...]        # a mini tournament's example game
 ```
 
-Missing bots default to the Brute, Blocker, Grower and Strategist. `--garden` plays on the reef with
-rocks and pearls (also accepted by the tournament example). The game is played first, then
+Missing bots default to the Brute, Blocker, Grower and Strategist. Games are played on the XL
+garden; `--garden` plays the 13-wide garden and `--plain` the 12-wide reef without rocks or pearls. The game is played first, then
 shown turn by turn: coral grows out of the reef in each bot's colour, and the last move glows. Each
 player's corner shows their name, score and the pieces they still hold, framed while it is their
 turn. At the end a ranking appears; in tournament mode it also shows the averages over every
@@ -152,8 +153,34 @@ show/hide the ranking, drag to orbit, scroll to zoom, `T` top-down view, `V` def
 
 ## Example bots
 
+### Basic bots
+
+Three one-line strategies, the simplest baselines to beat. Each picks at random among the moves
+that tie for its choice:
+
+| Bot | Plays |
+| --- | --- |
+| `level1_drifter.py` (Drifter) | Any legal move. |
+| `level2_brute.py` (Brute) | The move covering the most cells, ignoring pearls. |
+| `basic_pearl_diver.py` (Pearl Diver) | The move scoring the most points: cells plus pearls. |
+
+On the XL garden, each against three copies of another, over every seating (720 games each):
+
+| Bot | vs three Drifters | vs three Brutes | vs three Pearl Divers |
+| --- | --- | --- | --- |
+| Drifter | | 22.5 vs 32.4 | 18.6 vs 35.6 |
+| Brute | 36.0 vs 25.2 | | 26.9 vs 34.0 |
+| Pearl Diver | 47.6 vs 22.9 | 40.5 vs 28.8 | |
+
+Counting pearls is worth about 11 points a game over plain greed. In a table with one of each and a
+Blocker (480 games), the Pearl Diver averages 41.4, ahead of the Blocker (35.2), the Brute (29.0)
+and the Drifter (19.9): the Blocker was tuned on the plain reef and does not look at pearls.
+
+### The skill ladder
+
 Five bots of increasing skill, each a short file to read and copy from. Each level beats three
-copies of the level below over every seating (a test checks this):
+copies of the level below over every seating on the plain 12-wide reef they were tuned on (a test
+checks this):
 
 | Bot | Plays | Average vs three of the level below |
 | --- | --- | --- |
@@ -186,9 +213,11 @@ no game ended in that order, a game in the same order except for a tie between t
 each other in the ranking is shown instead, and failing that the closest game, labelled as such.
 
 ```bash
-cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W] \
+cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W | --garden] \
     bots/level2_brute.py bots/level3_blocker.py bots/level4_grower.py bots/level5_strategist.py
 ```
+
+The XL garden is used unless `--width W` (a plain reef that wide) or `--garden` is given.
 
 ```text
 rank  bot                        average  best  worst   wins  avg place

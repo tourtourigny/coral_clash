@@ -3,10 +3,11 @@
 //! ```text
 //! cargo run --release -- [--seed N] [A.py B.py C.py D.py]
 //! cargo run --release -- --tournament [--rounds N] [A.py B.py C.py D.py]
-//! cargo run --release -- --garden [...]     # the 13-wide reef with rocks and pearls
-//! cargo run --release -- --garden-xl [...]  # the same layout on a 14-wide reef
 //! cargo run --release -- --screenshot out.png [--turn N] [--delay SECONDS] [--top] [...]
 //! ```
+//!
+//! The standard reef is the 14-wide garden with rocks and pearls. `--garden` plays the 13-wide
+//! garden and `--plain` the 12-wide reef without rocks or pearls.
 //!
 //! Missing bots default to the Brute, Blocker, Grower and Strategist examples.
 
@@ -39,7 +40,7 @@ struct Options {
     delay: f32,
     top: bool,
     garden: bool,
-    garden_xl: bool,
+    plain: bool,
 }
 
 fn options() -> Options {
@@ -53,7 +54,7 @@ fn options() -> Options {
         delay: 1.0,
         top: false,
         garden: false,
-        garden_xl: false,
+        plain: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -67,7 +68,7 @@ fn options() -> Options {
             "--delay" => options.delay = number().map_or(options.delay, |n| n as f32),
             "--top" => options.top = true,
             "--garden" => options.garden = true,
-            "--garden-xl" => options.garden_xl = true,
+            "--plain" => options.plain = true,
             _ => options.files.push(arg),
         }
     }
@@ -87,8 +88,8 @@ fn build_replay(options: &Options) -> Result<Replay, String> {
         sources.push(std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?);
     }
     let sources: [String; PLAYERS] = sources.try_into().expect("four bots");
-    let rules = Rules::new(if options.garden_xl {
-        RulesConfig::garden_xl()
+    let rules = Rules::new(if options.plain {
+        RulesConfig::plain()
     } else if options.garden {
         RulesConfig::garden()
     } else {

@@ -2,8 +2,11 @@
 //! average score, and one game that ended in that same order is shown.
 //!
 //! ```text
-//! cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W] A.py B.py C.py D.py
+//! cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W | --garden] A.py B.py C.py D.py
 //! ```
+//!
+//! The standard 14-wide garden reef is used unless `--width` (a plain reef) or `--garden` (the
+//! 13-wide garden) is given.
 //!
 //! Missing bots are filled with `bots/starter.py`.
 
@@ -18,18 +21,16 @@ const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
 fn main() -> ExitCode {
     let mut rounds = 1;
     let mut seed = 1;
-    let mut width = 12;
+    let mut width: Option<u8> = None;
     let mut garden = false;
-    let mut garden_xl = false;
     let mut files = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--rounds" => rounds = args.next().and_then(|s| s.parse().ok()).unwrap_or(rounds),
             "--seed" => seed = args.next().and_then(|s| s.parse().ok()).unwrap_or(seed),
-            "--width" => width = args.next().and_then(|s| s.parse().ok()).unwrap_or(width),
+            "--width" => width = args.next().and_then(|s| s.parse().ok()),
             "--garden" => garden = true,
-            "--garden-xl" => garden_xl = true,
             _ => files.push(arg),
         }
     }
@@ -56,12 +57,12 @@ fn main() -> ExitCode {
     }
     let sources: [String; PLAYERS] = sources.try_into().expect("four bots");
 
-    let config = if garden_xl {
-        RulesConfig::garden_xl()
-    } else if garden {
+    let config = if garden {
         RulesConfig::garden()
-    } else {
+    } else if let Some(width) = width {
         RulesConfig::sized(width, StartLayout::Diagonal)
+    } else {
+        RulesConfig::default()
     };
     let width = config.width;
     let rules = Rules::new(config);
@@ -130,7 +131,7 @@ fn main() -> ExitCode {
     for entrant in order {
         let seat = game.seating.iter().position(|&e| e == entrant).unwrap();
         println!(
-            "  {:>2} cells  {:<26} seat {}",
+            "  {:>2} points  {:<26} seat {}",
             game.scores[entrant], names[entrant], SEAT_LETTERS[seat]
         );
     }

@@ -105,7 +105,7 @@ fn main() {
 
     let garden = RulesConfig::garden();
     let layouts: Vec<(&str, RulesConfig)> = vec![
-        ("12 wide plain", RulesConfig::default()),
+        ("12 wide plain", RulesConfig::plain()),
         (
             "13 wide plain",
             RulesConfig::sized(13, StartLayout::Diagonal),

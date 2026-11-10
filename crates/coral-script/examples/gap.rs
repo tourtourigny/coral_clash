@@ -212,7 +212,7 @@ fn main() {
     ];
     let mut setups = vec![Setup {
         label: "4 players, 12 wide".into(),
-        config: RulesConfig::default(),
+        config: RulesConfig::plain(),
         two_player: false,
     }];
     for width in [12u8, 11, 10] {
