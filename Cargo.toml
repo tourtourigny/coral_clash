@@ -49,6 +49,9 @@ coral-view = { path = "crates/coral-view" }
 
 [profile.dev]
 opt-level = 1
+# The Ryzome Arcade builds pushes with this profile and strips debug info afterwards; without it the
+# build needs a quarter of the disk and memory (1.8 GB instead of 7.1 GB) and fits its time limit.
+debug = false
 
 [profile.dev.package."*"]
 opt-level = 3

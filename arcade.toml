@@ -1,0 +1,28 @@
+title = "Coral Clash (test)"
+description = "Four Python bots grow coral on an underwater reef. Write your own bot in the editor, then play matches and 24-game tournaments."
+genre = "BOT STRATEGY"
+players = "4 bots"
+visibility = "unlisted"
+tags = ["strategy", "bots", "python", "turn-based"]
+tint = "mint"
+motif = "grid"
+
+[[controls]]
+keys = ["E"]
+action = "Bot editor"
+
+[[controls]]
+keys = ["N"]
+action = "New match"
+
+[[controls]]
+keys = ["Space"]
+action = "Play / pause"
+
+[[controls]]
+keys = ["←", "→"]
+action = "Step"
+
+[[controls]]
+keys = ["1", "2", "3", "4"]
+action = "Speed"

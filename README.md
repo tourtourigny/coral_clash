@@ -218,6 +218,24 @@ versions from the game. `supabase/tests/run.sh` checks these rules on a throwawa
 Docker, then runs the Rust client against PostgREST (the REST layer of Supabase) to check joining,
 saving, conflicts, history and leaving end to end.
 
+## Publishing to the Ryzome Arcade
+
+The game runs in the browser on the [Ryzome Arcade](https://arcade.ryzome.ai). `arcade.toml` gives
+its title and controls, and keeps it **unlisted**: playable by link, not shown in the catalog. Only
+Ryzome accounts with an `@ryzome.ai` or `@playgrounds.network` email can publish.
+
+1. Install the Arcade CLI from the Ryzome repo: `cargo install --path packages/arcade/arcade-cli`.
+2. Sign in to the deployed Arcade (the CLI defaults to a local one):
+   `ARCADE_API_URL=https://arcade-api.ryzome.ai arcade auth login`, then read your user ID with
+   `ARCADE_API_URL=https://arcade-api.ryzome.ai arcade auth status`.
+3. Commit, then push: `scripts/arcade-push.sh <your-user-id>` (pushes to `coral_clash_test`).
+4. Follow the build with `ARCADE_API_URL=https://arcade-api.ryzome.ai arcade list`, then play at
+   `https://arcade.ryzome.ai/?game=coral_clash`.
+
+The Arcade builds each push with Cargo's `dev` profile, in 780 seconds at most. The `dev` profile
+here skips debug info so a first build fits: about 380 seconds, 2.4 GB of memory and 1.8 GB of disk
+on a fast machine with 4 jobs. Later builds reuse the Arcade's cache.
+
 ## Example bots
 
 ### Basic bots
