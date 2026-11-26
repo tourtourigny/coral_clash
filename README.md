@@ -373,6 +373,15 @@ a level 3 that skips half its turns, and level 5, in four-player games and in tw
 cargo run --release -p coral-script --example gap -- 400
 ```
 
+`wide` (in `coral-script`) compares 15-wide layouts (plain, pearls only, and three with rocks and
+pearls mirrored across both axes) with the current 14-wide XL garden, playing the standard line-up
+of Drifter, Brute, Pearl Diver and Brute in every seating; it prints each map, each bot's average
+score and how often anyone placed every piece:
+
+```bash
+cargo run --release -p coral-script --example wide -- 40
+```
+
 `layouts` (in `coral-script`) measures every bot against three Blockers on the plain 12 and 13-wide
 reefs, rocks only, pearls only and the full garden on 13 and 14 wide, to see which layout spreads
 the bots apart and how often anyone places every piece:
