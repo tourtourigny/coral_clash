@@ -2,10 +2,9 @@
 //! the help pages (a scrolling UI node). The bar only shows when there is more to see.
 
 use bevy::input::mouse::MouseScrollUnit;
-use bevy::picking::events::{Drag, Pointer, Scroll};
+use bevy::picking::events::{PointerDrag, PointerScroll};
 use bevy::prelude::*;
 use bevy::text::{EditableText, TextLayoutInfo};
-use bevy::ui::widget::TextScroll;
 
 /// Logical pixels scrolled per wheel notch.
 const LINE_SCROLL: f32 = 48.0;
@@ -21,28 +20,11 @@ pub(super) struct ScrollBar {
 #[derive(Component)]
 pub(super) struct ScrollThumb;
 
-/// Where the wheel or the bar left a text box, kept until its text or cursor changes: Bevy keeps
-/// scrolling a focused text box back to its cursor line otherwise.
-#[derive(Component)]
-pub(super) struct HeldScroll {
-    offset: f32,
-    text_len: usize,
-    cursor: usize,
-}
-
-fn text_and_cursor(text: &EditableText) -> (usize, usize) {
-    let editor = text.editor();
-    (
-        editor.raw_text().len(),
-        editor.raw_selection().focus().index(),
-    )
-}
-
 type TextPanes<'w, 's> = Query<
     'w,
     's,
     (
-        &'static mut TextScroll,
+        &'static mut EditableText,
         &'static TextLayoutInfo,
         &'static ComputedNode,
     ),
@@ -52,38 +34,27 @@ type NodePanes<'w, 's> =
 
 /// Offset, content height and view height of a scrolling pane, in physical pixels.
 fn metrics(entity: Entity, texts: &TextPanes, nodes: &NodePanes) -> Option<(f32, f32, f32)> {
-    if let Ok((scroll, info, node)) = texts.get(entity) {
-        return Some((scroll.0.y, info.size.y, node.content_box().size().y));
+    if let Ok((text, info, node)) = texts.get(entity) {
+        return Some((
+            text.viewport.offset.y,
+            info.size.y,
+            node.content_box().size().y,
+        ));
     }
     let (_, node) = nodes.get(entity).ok()?;
     Some((node.scroll_position.y, node.content_size.y, node.size.y))
 }
 
 /// Scrolls `entity` by `delta` physical pixels, within its content.
-fn scroll_by(
-    entity: Entity,
-    delta: f32,
-    texts: &mut TextPanes,
-    nodes: &mut NodePanes,
-    editables: &Query<&EditableText>,
-    commands: &mut Commands,
-) {
+fn scroll_by(entity: Entity, delta: f32, texts: &mut TextPanes, nodes: &mut NodePanes) {
     let Some((offset, content, view)) = metrics(entity, texts, nodes) else {
         return;
     };
     let wanted = (offset + delta)
         .clamp(0.0, (content - view).max(0.0))
         .floor();
-    if let Ok((mut scroll, _, _)) = texts.get_mut(entity) {
-        scroll.0.y = wanted;
-        if let Ok(text) = editables.get(entity) {
-            let (text_len, cursor) = text_and_cursor(text);
-            commands.entity(entity).insert(HeldScroll {
-                offset: wanted,
-                text_len,
-                cursor,
-            });
-        }
+    if let Ok((mut text, _, _)) = texts.get_mut(entity) {
+        text.viewport.offset.y = wanted;
     } else if let Ok((mut position, node)) = nodes.get_mut(entity) {
         position.0.y = wanted * node.inverse_scale_factor;
     }
@@ -122,13 +93,7 @@ pub(super) fn thumb() -> impl Bundle {
 }
 
 /// Wheel scrolling, for observers on a scrolling pane (events from its children bubble up).
-pub(super) fn on_wheel(
-    mut event: On<Pointer<Scroll>>,
-    mut commands: Commands,
-    mut texts: TextPanes,
-    mut nodes: NodePanes,
-    editables: Query<&EditableText>,
-) {
+pub(super) fn on_wheel(mut event: On<PointerScroll>, mut texts: TextPanes, mut nodes: NodePanes) {
     let target = event.entity;
     let scale = texts
         .get(target)
@@ -139,26 +104,17 @@ pub(super) fn on_wheel(
         MouseScrollUnit::Line => event.y * LINE_SCROLL,
         MouseScrollUnit::Pixel => event.y,
     };
-    scroll_by(
-        target,
-        -lines * scale,
-        &mut texts,
-        &mut nodes,
-        &editables,
-        &mut commands,
-    );
+    scroll_by(target, -lines * scale, &mut texts, &mut nodes);
     event.propagate(false);
 }
 
 /// Dragging the thumb scrolls its pane by the same share of the content.
 pub(super) fn on_thumb_drag(
-    mut event: On<Pointer<Drag>>,
-    mut commands: Commands,
+    mut event: On<PointerDrag>,
     parents: Query<&ChildOf, With<ScrollThumb>>,
     bars: Query<(&ScrollBar, &ComputedNode)>,
     mut texts: TextPanes,
     mut nodes: NodePanes,
-    editables: Query<&EditableText>,
 ) {
     event.propagate(false);
     let Ok(parent) = parents.get(event.entity) else {
@@ -172,30 +128,7 @@ pub(super) fn on_thumb_drag(
     };
     let track_height = track.size.y.max(1.0);
     let delta = event.delta.y / track.inverse_scale_factor * content / track_height;
-    scroll_by(
-        bar.target,
-        delta,
-        &mut texts,
-        &mut nodes,
-        &editables,
-        &mut commands,
-    );
-}
-
-/// Puts held text boxes back where the wheel left them, until their text or cursor changes.
-pub(super) fn hold_scroll(
-    mut commands: Commands,
-    mut held: Query<(Entity, &HeldScroll, &EditableText, &mut TextScroll)>,
-) {
-    for (entity, hold, text, mut scroll) in &mut held {
-        if text_and_cursor(text) == (hold.text_len, hold.cursor) {
-            if scroll.0.y != hold.offset {
-                scroll.0.y = hold.offset;
-            }
-        } else {
-            commands.entity(entity).remove::<HeldScroll>();
-        }
-    }
+    scroll_by(bar.target, delta, &mut texts, &mut nodes);
 }
 
 /// Shows each bar when its pane has more than fits, sized and placed to match.

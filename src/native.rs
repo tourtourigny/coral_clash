@@ -20,7 +20,6 @@ const DEFAULT_BOTS: [&str; PLAYERS] = [
     "bots/basic_pearl_diver.py",
     "bots/level2_brute.py",
 ];
-const SCREENSHOT_SIZE: (u32, u32) = (1500, 900);
 
 struct Options {
     seed: u64,
@@ -31,6 +30,8 @@ struct Options {
     turn: Option<usize>,
     delay: f32,
     top: bool,
+    /// Width and height of a screenshot.
+    size: (u32, u32),
     garden: bool,
     plain: bool,
     editor: bool,
@@ -46,6 +47,7 @@ fn options() -> Options {
         turn: None,
         delay: 1.0,
         top: false,
+        size: (1500, 900),
         garden: false,
         plain: false,
         editor: false,
@@ -61,6 +63,13 @@ fn options() -> Options {
             "--turn" => options.turn = number().map(|n| n as usize),
             "--delay" => options.delay = number().map_or(options.delay, |n| n as f32),
             "--top" => options.top = true,
+            "--size" => {
+                let parsed = args.next().and_then(|s| {
+                    let (w, h) = s.split_once('x')?;
+                    Some((w.parse().ok()?, h.parse().ok()?))
+                });
+                options.size = parsed.unwrap_or(options.size);
+            }
             "--garden" => options.garden = true,
             "--plain" => options.plain = true,
             "--editor" => options.editor = true,
@@ -177,7 +186,7 @@ pub fn main() -> ExitCode {
         app.add_plugins(SupabasePlugin::default());
     }
     if let Some(path) = options.screenshot {
-        let (width, height) = SCREENSHOT_SIZE;
+        let (width, height) = options.size;
         let image = app
             .world_mut()
             .resource_mut::<Assets<Image>>()

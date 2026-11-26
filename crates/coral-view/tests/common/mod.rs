@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::settings::{RenderCreation, WgpuSettings};
 use bevy::text::{EditableText, TextEdit};
+use bevy::ui_widgets::{Activate, Button};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use coral_rules::{PLAYERS, Rules, RulesConfig};
@@ -70,13 +71,8 @@ pub fn press(app: &mut App, label: &str) {
         })
         .map(|(e, _)| e)
         .unwrap_or_else(|| panic!("no button labelled {label}"));
-    // Headless there is no pointer to keep the button pressed, so the press is seen by running
-    // the Update schedule directly, before the UI resets it.
-    *world.get_mut::<Interaction>(target).unwrap() = Interaction::Pressed;
-    world.run_schedule(Update);
-    if let Some(mut interaction) = app.world_mut().get_mut::<Interaction>(target) {
-        *interaction = Interaction::None;
-    }
+    world.trigger(Activate { entity: target });
+    app.update();
     app.update();
 }
 

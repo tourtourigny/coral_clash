@@ -87,6 +87,7 @@ pub(super) fn input(field: InputField, width: f32, max: usize, text: &str) -> im
         },
         BackgroundColor(INPUT),
         children![(
+            bevy::ui_widgets::TextInput,
             EditableText {
                 max_characters: Some(max),
                 ..EditableText::new(text)

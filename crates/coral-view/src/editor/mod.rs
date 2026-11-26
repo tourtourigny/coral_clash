@@ -7,8 +7,12 @@ mod scroll;
 mod team;
 
 use bevy::input_focus::InputFocus;
+use bevy::input_focus::{AcquireFocus, FocusCause};
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::text::{EditableText, TextCursorStyle, TextEdit};
+use bevy::ui::Pressed;
+use bevy::ui_widgets::{Activate, Button, TextInput};
 use bevy::window::PrimaryWindow;
 use coral_rules::{PLAYERS, PlayerId};
 use coral_script::{BotScript, play_game, seats_for};
@@ -61,6 +65,7 @@ fn cursor_style() -> TextCursorStyle {
         selection_color: Color::srgba(0.3, 0.55, 0.85, 0.6),
         unfocused_selection_color: Color::NONE,
         selected_text_color: None,
+        ..default()
     }
 }
 
@@ -137,6 +142,9 @@ struct EditorState {
     team: TeamState,
     /// Text to put in the bot name box (after the selection or a name changed).
     name_box: Option<String>,
+    /// The game the panel was last drawn for: redrawn only when a new one replaces it, since
+    /// rebuilding the buttons every frame of a replay would swallow clicks.
+    drawn_replay: Option<u64>,
 }
 
 impl EditorState {
@@ -251,8 +259,14 @@ fn unique_name(library: &BotLibrary, base: &str) -> String {
         .expect("a free name")
 }
 
-/// Buttons whose interaction changed this frame.
-type PressedButtons = (Changed<Interaction>, With<Button>);
+/// What a button's colour depends on.
+type ButtonLook = (
+    &'static Hovered,
+    Has<Pressed>,
+    &'static Action,
+    &'static mut BackgroundColor,
+    Option<&'static Palette>,
+);
 
 #[derive(Component)]
 struct Panel;
@@ -309,21 +323,18 @@ impl Plugin for BotEditorPlugin {
             dirty: true,
             team: TeamState::default(),
             name_box: None,
+            drawn_replay: None,
         })
         .init_resource::<Online>()
         .add_systems(Startup, spawn_editor)
-        .add_systems(
-            PostUpdate,
-            scroll::hold_scroll
-                .in_set(bevy::ui::UiSystems::PostLayout)
-                .after(bevy::ui::widget::scroll_editable_text),
-        )
+        .add_observer(on_activate)
+        .add_observer(focus_clicked_text)
         .add_systems(
             Update,
             (
                 (
                     button_colors,
-                    handle_actions,
+                    sync_name_box,
                     hotkeys,
                     team::handle_replies,
                     run_match,
@@ -353,6 +364,7 @@ fn label(value: impl Into<String>, size: f32, color: Color) -> impl Bundle {
 fn save_button(action: Action, text: impl Into<String>) -> impl Bundle {
     (
         Button,
+        Hovered::default(),
         action,
         Node {
             padding: UiRect::axes(px(18), px(9)),
@@ -371,6 +383,7 @@ fn save_button(action: Action, text: impl Into<String>) -> impl Bundle {
 fn button(action: Action, text: impl Into<String>, color: Color) -> impl Bundle {
     (
         Button,
+        Hovered::default(),
         action,
         Node {
             padding: UiRect::axes(px(9), px(5)),
@@ -439,6 +452,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     .with_children(|buttons| {
                         buttons.spawn((
                             Button,
+                            Hovered::default(),
                             Action::Help,
                             Node {
                                 padding: UiRect::axes(px(9), px(5)),
@@ -498,6 +512,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                 .with_children(|pane| {
                     let code = pane
                         .spawn((
+                            TextInput,
                             EditableText {
                                 allow_newlines: true,
                                 visible_lines: None,
@@ -572,22 +587,12 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
 fn button_colors(
     state: Res<EditorState>,
     library: Res<BotLibrary>,
-    mut buttons: Query<
-        (
-            &Interaction,
-            &Action,
-            &mut BackgroundColor,
-            Option<&Palette>,
-        ),
-        With<Button>,
-    >,
+    mut buttons: Query<ButtonLook, With<Button>>,
 ) {
-    for (interaction, action, mut color, palette) in &mut buttons {
+    for (hovered, pressed, action, mut color, palette) in &mut buttons {
+        let active = hovered.get() || pressed;
         if let Some(palette) = palette {
-            let wanted = match interaction {
-                Interaction::None => palette.idle,
-                _ => palette.hover,
-            };
+            let wanted = if active { palette.hover } else { palette.idle };
             color.set_if_neq(BackgroundColor(wanted));
             continue;
         }
@@ -596,10 +601,12 @@ fn button_colors(
             Action::Seat(seat) => library.seats[seat] == state.selected,
             _ => false,
         };
-        let wanted = match interaction {
-            Interaction::Pressed | Interaction::Hovered => BUTTON_HOVER,
-            Interaction::None if selected => BUTTON_SELECTED,
-            Interaction::None => BUTTON,
+        let wanted = if active {
+            BUTTON_HOVER
+        } else if selected {
+            BUTTON_SELECTED
+        } else {
+            BUTTON
         };
         color.set_if_neq(BackgroundColor(wanted));
     }
@@ -711,50 +718,75 @@ fn apply(
     }
 }
 
-/// Reads the team section's text boxes, and empties the note box after a save.
-fn read_inputs(
-    state: &mut EditorState,
-    inputs: &mut Query<(&mut EditableText, &InputField), Without<CodeEditor>>,
-) -> InputValues {
+/// What the team section's text boxes hold.
+fn input_values(inputs: &Query<(&EditableText, &InputField), Without<CodeEditor>>) -> InputValues {
     let mut values = InputValues::default();
-    for (mut text, field) in inputs {
+    for (text, field) in inputs {
         let value = text.editor().raw_text().to_string();
         match field {
             InputField::Code => values.code = value,
             InputField::Name => values.name = value,
-            InputField::BotName => {
-                values.bot_name = value;
-                if let Some(name) = state.name_box.take() {
-                    text.queue_edit(TextEdit::SelectAll);
-                    text.queue_edit(TextEdit::Insert(name.into()));
-                }
-            }
+            InputField::BotName => values.bot_name = value,
         }
     }
     values
 }
 
-fn handle_actions(
+/// Shows the selected bot's name in the bot name box after the selection or a name changed.
+fn sync_name_box(
+    mut state: ResMut<EditorState>,
+    mut inputs: Query<(&mut EditableText, &InputField), Without<CodeEditor>>,
+) {
+    let Some(name) = state.name_box.take() else {
+        return;
+    };
+    for (mut text, field) in &mut inputs {
+        if *field == InputField::BotName {
+            text.queue_edit(TextEdit::SelectAll);
+            text.queue_edit(TextEdit::Insert(name.as_str().into()));
+        }
+    }
+}
+
+/// Gives keyboard focus to a text box when it is clicked. Bevy only hands focus to entities with a
+/// `TabIndex`, through its tab navigation, which would also take the Tab key the code editor
+/// uses to indent.
+fn focus_clicked_text(
+    mut event: On<AcquireFocus>,
+    text_boxes: Query<(), With<TextInput>>,
+    mut focus: ResMut<InputFocus>,
+) {
+    let entity = event.focused_entity;
+    if text_boxes.contains(entity) {
+        event.propagate(false);
+        if focus.get() != Some(entity) {
+            focus.set(entity, FocusCause::Pressed);
+        }
+    }
+}
+
+/// A button was clicked (or pressed with Enter or Space while focused).
+fn on_activate(
+    event: On<Activate>,
+    actions: Query<&Action>,
     mut state: ResMut<EditorState>,
     mut library: ResMut<BotLibrary>,
     mut online: ResMut<Online>,
     mut editors: Query<&mut EditableText, With<CodeEditor>>,
-    mut inputs: Query<(&mut EditableText, &InputField), Without<CodeEditor>>,
-    buttons: Query<(&Interaction, &Action), PressedButtons>,
+    inputs: Query<(&EditableText, &InputField), Without<CodeEditor>>,
 ) {
-    let values = read_inputs(&mut state, &mut inputs);
-    for (interaction, action) in &buttons {
-        if *interaction == Interaction::Pressed {
-            apply(
-                *action,
-                &mut state,
-                &mut library,
-                &mut editors,
-                &mut online,
-                &values,
-            );
-        }
-    }
+    let Ok(&action) = actions.get(event.entity) else {
+        return;
+    };
+    let values = input_values(&inputs);
+    apply(
+        action,
+        &mut state,
+        &mut library,
+        &mut editors,
+        &mut online,
+        &values,
+    );
 }
 
 fn hotkeys(
@@ -1039,10 +1071,11 @@ fn redraw(
     mut texts: Query<(&mut Text, &mut TextColor)>,
     mut nodes: Query<&mut Node, team::TeamNodes>,
 ) {
-    if !state.dirty && !replay.is_changed() {
+    if !state.dirty && state.drawn_replay == Some(replay.id) {
         return;
     }
     state.dirty = false;
+    state.drawn_replay = Some(replay.id);
 
     if let Ok(list) = rows.lists.single() {
         commands.entity(list).despawn_children();

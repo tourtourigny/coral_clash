@@ -200,3 +200,47 @@ fn a_tournament_plays_every_seating_and_shows_both_scores() {
             .any(|t| t.starts_with("average ") && t.ends_with("over 24 games"))
     );
 }
+
+/// Bevy only activates a button when the pointer is pressed and released on the same entity, so
+/// the panel must not rebuild its buttons while a replay plays.
+#[test]
+fn bot_buttons_survive_replay_frames() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    let find = |app: &mut App| {
+        let world = app.world_mut();
+        let mut buttons =
+            world.query_filtered::<(Entity, &Children), With<bevy::ui_widgets::Button>>();
+        let mut texts = world.query::<&Text>();
+        buttons
+            .iter(world)
+            .find(|(_, children)| {
+                children
+                    .iter()
+                    .any(|c| texts.get(world, c).is_ok_and(|t| t.0 == "level2_brute"))
+            })
+            .map(|(e, _)| e)
+    };
+    let before = find(&mut app).expect("the bot button");
+    app.world_mut().resource_mut::<Replay>().playing = true;
+    for _ in 0..10 {
+        app.update();
+    }
+    assert_eq!(find(&mut app), Some(before));
+}
+
+/// A click asks for focus with `AcquireFocus`; the code box must take it so typing reaches it.
+#[test]
+fn clicking_the_code_box_gives_it_keyboard_focus() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    let world = app.world_mut();
+    let mut editors = world.query_filtered::<Entity, (With<EditableText>, Without<TeamField>)>();
+    let editor = editors.single(world).unwrap();
+    world.trigger(bevy::input_focus::AcquireFocus {
+        focused_entity: editor,
+        window: Entity::PLACEHOLDER,
+    });
+    app.update();
+    assert_eq!(app.world().resource::<InputFocus>().get(), Some(editor));
+}

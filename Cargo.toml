@@ -13,7 +13,7 @@ publish = false
 
 [workspace.dependencies]
 # Audio is left out: the game has no sound.
-bevy = { version = "=0.19.1", default-features = false, features = [
+bevy = { version = "=0.20.1", default-features = false, features = [
     "std",
     "multi_threaded",
     "bevy_winit",
@@ -54,6 +54,20 @@ opt-level = 1
 debug = false
 
 [profile.dev.package."*"]
+opt-level = 3
+
+# The Ryzome Arcade builds with every crate at opt-level 1. Settings for named crates still win over
+# that, so the bot sandbox and the game engine stay fast enough for tournaments in the browser.
+[profile.dev.package.monty]
+opt-level = 3
+
+[profile.dev.package.monty-types]
+opt-level = 3
+
+[profile.dev.package.coral-rules]
+opt-level = 3
+
+[profile.dev.package.coral-script]
 opt-level = 3
 
 # The Ryzome Arcade builds with wasm-bindgen 0.2.128 (as its own crates do), and the glue must

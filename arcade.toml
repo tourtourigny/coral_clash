@@ -6,6 +6,8 @@ visibility = "unlisted"
 tags = ["strategy", "bots", "python", "turn-based"]
 tint = "mint"
 motif = "grid"
+thumbnail = "media/thumbnail.png"
+gallery = ["media/reef-top.png", "media/editor.png", "media/tournament.png"]
 
 [[controls]]
 keys = ["E"]

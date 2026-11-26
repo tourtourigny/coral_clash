@@ -6,7 +6,7 @@
 //! ```text
 //! cargo run --release -- [--seed N] [A.py B.py C.py D.py]
 //! cargo run --release -- --tournament [--rounds N] [A.py B.py C.py D.py]
-//! cargo run --release -- --screenshot out.png [--turn N] [--delay SECONDS] [--top] [...]
+//! cargo run --release -- --screenshot out.png [--turn N] [--delay SECONDS] [--top] [--size WxH] [...]
 //! ```
 //!
 //! `E` (or the menu on the right) opens the bot editor: every example bot and every bot file given

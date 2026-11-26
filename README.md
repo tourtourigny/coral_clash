@@ -232,9 +232,22 @@ Ryzome accounts with an `@ryzome.ai` or `@playgrounds.network` email can publish
 4. Follow the build with `ARCADE_API_URL=https://arcade-api.ryzome.ai arcade list`, then play at
    `https://arcade.ryzome.ai/?game=coral_clash`.
 
-The Arcade builds each push with Cargo's `dev` profile, in 780 seconds at most. The `dev` profile
-here skips debug info so a first build fits: about 380 seconds, 2.4 GB of memory and 1.8 GB of disk
-on a fast machine with 4 jobs. Later builds reuse the Arcade's cache.
+The Arcade builds each push with Cargo's `dev` profile and forces every crate to opt-level 1 and
+no debug info, in 780 seconds at most. `Cargo.toml` names the bot sandbox (Monty) and the game
+engine crates so they keep opt-level 3 and tournaments stay quick in the browser; a cold build with
+the Arcade's settings takes about 400 seconds with 4 jobs on a fast machine. The game uses Bevy
+0.20.1, the version of the Arcade's own crates, so builds can share their cache.
+
+`arcade.toml` also points at the store thumbnail and gallery in `media/`. They are screenshots
+from the viewer:
+
+```bash
+cargo run --release -- --screenshot media/thumbnail.png --size 1280x720 --turn 29
+cargo run --release -- --screenshot media/editor.png --size 1600x900 --editor --turn 20
+```
+
+The Arcade's `arcade-core` crate is not used: it brings in all of Bevy and the Arcade's Python
+scripting, which took a cold build from 398 to 700 seconds and the download from 27 to 34 MB.
 
 ## Example bots
 
