@@ -55,10 +55,10 @@ pub struct RulesConfig {
     pub pearl_points: u32,
 }
 
-/// The standard game: the 14-wide garden reef with rocks and pearls ([`RulesConfig::garden_xl`]).
+/// The standard game: the 15-wide garden reef with rocks and pearls ([`RulesConfig::garden_wide`]).
 impl Default for RulesConfig {
     fn default() -> Self {
-        Self::garden_xl()
+        Self::garden_wide()
     }
 }
 
@@ -108,6 +108,31 @@ impl RulesConfig {
         Self {
             rocks: mirrored(width, &[(6, 6), (6, 1), (6, 2), (1, 6), (2, 6), (4, 4)]),
             pearls: mirrored(width, &[(6, 4), (4, 6), (5, 5)]),
+            ..Self::sized(width, StartLayout::Diagonal)
+        }
+    }
+
+    /// The garden on a 15-wide reef, the standard game. With an odd width the mirror axes run
+    /// through the middle row and column again: a rock cross sits in the centre, two-rock walls
+    /// separate neighbouring corners, one rock sits on each diagonal, and 12 pearls ring the
+    /// middle. 17 rocks and 160 playable cells.
+    pub fn garden_wide() -> Self {
+        let width = 15;
+        Self {
+            rocks: mirrored(
+                width,
+                &[
+                    (7, 7),
+                    (6, 7),
+                    (7, 6),
+                    (7, 1),
+                    (7, 2),
+                    (1, 7),
+                    (2, 7),
+                    (4, 4),
+                ],
+            ),
+            pearls: mirrored(width, &[(7, 4), (4, 7), (6, 5), (5, 6)]),
             ..Self::sized(width, StartLayout::Diagonal)
         }
     }

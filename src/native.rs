@@ -33,6 +33,7 @@ struct Options {
     /// Width and height of a screenshot.
     size: (u32, u32),
     garden: bool,
+    garden_xl: bool,
     plain: bool,
     editor: bool,
 }
@@ -49,6 +50,7 @@ fn options() -> Options {
         top: false,
         size: (1500, 900),
         garden: false,
+        garden_xl: false,
         plain: false,
         editor: false,
     };
@@ -71,6 +73,7 @@ fn options() -> Options {
                 options.size = parsed.unwrap_or(options.size);
             }
             "--garden" => options.garden = true,
+            "--garden-xl" => options.garden_xl = true,
             "--plain" => options.plain = true,
             "--editor" => options.editor = true,
             _ => options.files.push(arg),
@@ -111,6 +114,8 @@ fn build_replay(options: &Options) -> Result<(Replay, BotLibrary), String> {
         RulesConfig::plain()
     } else if options.garden {
         RulesConfig::garden()
+    } else if options.garden_xl {
+        RulesConfig::garden_xl()
     } else {
         RulesConfig::default()
     });

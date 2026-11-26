@@ -1,4 +1,4 @@
-//! Compares 15-wide reef layouts with the current 14-wide XL garden. Every layout plays the
+//! Compares 15-wide reef layouts, including the standard 15-wide garden, with the 14-wide XL garden. Every layout plays the
 //! standard line-up (Drifter, Brute, Pearl Diver, Brute: one random bot and three greedy ones) in
 //! every seating, and reports each bot's average score and how often anyone placed every piece.
 //!
@@ -32,27 +32,10 @@ fn layouts() -> Vec<(&'static str, RulesConfig)> {
     // Pearls in a ring around the middle, used by the open and garden layouts.
     let ring = [(7, 4), (4, 7), (6, 5), (5, 6)];
     vec![
-        ("14 XL garden (current)", RulesConfig::garden_xl()),
+        ("14 XL garden", RulesConfig::garden_xl()),
         ("15 plain", RulesConfig::sized(15, StartLayout::Diagonal)),
         ("15 open (pearls only)", wide(&[], &ring)),
-        (
-            // The XL garden's ideas on 15: a centre cross, walls between corners, a rock on each
-            // diagonal, and a ring of pearls.
-            "15 garden",
-            wide(
-                &[
-                    (7, 7),
-                    (6, 7),
-                    (7, 6),
-                    (7, 1),
-                    (7, 2),
-                    (1, 7),
-                    (2, 7),
-                    (4, 4),
-                ],
-                &ring,
-            ),
-        ),
+        ("15 garden (standard)", RulesConfig::garden_wide()),
         (
             // A 3x3 rock block in the middle, small islands between the corners, pearls in the
             // channels between them.

@@ -17,8 +17,8 @@
 //! version kept. `CORAL_SESSION_FILE=other.json` runs a second copy as another player, to try
 //! teamwork on one computer.
 //!
-//! The standard reef is the 14-wide garden with rocks and pearls. `--garden` plays the 13-wide
-//! garden and `--plain` the 12-wide reef without rocks or pearls.
+//! The standard reef is the 15-wide garden with rocks and pearls. `--garden-xl` plays the 14-wide
+//! garden, `--garden` the 13-wide one, and `--plain` the 12-wide reef without rocks or pearls.
 //!
 //! Missing bots default to the Drifter, Brute, Pearl Diver and Brute examples.
 

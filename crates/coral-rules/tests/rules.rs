@@ -465,8 +465,26 @@ fn two_player_games_on_smaller_boards_end_and_keep_legal_moves_exact() {
 
 #[test]
 fn the_garden_layouts_are_mirrored_across_both_axes() {
-    for config in [RulesConfig::garden(), RulesConfig::garden_xl()] {
+    for config in [
+        RulesConfig::garden(),
+        RulesConfig::garden_xl(),
+        RulesConfig::garden_wide(),
+    ] {
         check_mirrored(&Rules::new(config));
+    }
+}
+
+#[test]
+fn the_standard_game_is_the_15_wide_garden() {
+    let rules = Rules::new(RulesConfig::default());
+    assert_eq!(rules.board.width, 15);
+    assert_eq!(rules.board.cells().count(), 160);
+    assert_eq!(
+        (rules.board.rocks.len(), rules.board.pearls.len()),
+        (17, 12)
+    );
+    for start in rules.board.start_cells {
+        assert!(rules.board.contains(start) && !rules.board.is_pearl(start));
     }
 }
 
@@ -512,6 +530,7 @@ fn legal_moves_stay_exact_around_rocks() {
     for (config, seeds) in [
         (RulesConfig::garden(), 0..4),
         (RulesConfig::garden_xl(), 0..2),
+        (RulesConfig::garden_wide(), 0..2),
     ] {
         check_rocks(&Rules::new(config), seeds);
     }

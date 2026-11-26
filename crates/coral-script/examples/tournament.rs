@@ -2,11 +2,11 @@
 //! average score, and one game that ended in that same order is shown.
 //!
 //! ```text
-//! cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W | --garden] A.py B.py C.py D.py
+//! cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W | --garden | --garden-xl] A.py B.py C.py D.py
 //! ```
 //!
-//! The standard 14-wide garden reef is used unless `--width` (a plain reef) or `--garden` (the
-//! 13-wide garden) is given.
+//! The standard 15-wide garden reef is used unless `--width` (a plain reef), `--garden` (the
+//! 13-wide garden) or `--garden-xl` (the 14-wide one) is given.
 //!
 //! Missing bots are filled with `bots/starter.py`.
 
@@ -23,6 +23,7 @@ fn main() -> ExitCode {
     let mut seed = 1;
     let mut width: Option<u8> = None;
     let mut garden = false;
+    let mut garden_xl = false;
     let mut files = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -31,6 +32,7 @@ fn main() -> ExitCode {
             "--seed" => seed = args.next().and_then(|s| s.parse().ok()).unwrap_or(seed),
             "--width" => width = args.next().and_then(|s| s.parse().ok()),
             "--garden" => garden = true,
+            "--garden-xl" => garden_xl = true,
             _ => files.push(arg),
         }
     }
@@ -59,6 +61,8 @@ fn main() -> ExitCode {
 
     let config = if garden {
         RulesConfig::garden()
+    } else if garden_xl {
+        RulesConfig::garden_xl()
     } else if let Some(width) = width {
         RulesConfig::sized(width, StartLayout::Diagonal)
     } else {
