@@ -398,7 +398,7 @@ fn spawn_final_board(commands: &mut Commands, replay: &Replay) {
                     }
                     if let Some(t) = &replay.tournament {
                         board.spawn(text(
-                            format!("Averages over {} games (every seating)", t.games),
+                            format!("Averages over {} games (every player order)", t.games),
                             16.0,
                             Color::srgb(0.7, 0.9, 1.0),
                         ));

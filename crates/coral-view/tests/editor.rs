@@ -55,7 +55,7 @@ fn a_broken_bot_reports_its_error_and_keeps_the_last_game() {
     assert!(
         shown
             .iter()
-            .any(|t| t.starts_with("level1_drifter (seat N)")),
+            .any(|t| t.starts_with("level1_drifter (player N)")),
         "{shown:?}"
     );
 }

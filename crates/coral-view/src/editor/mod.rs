@@ -315,7 +315,7 @@ impl Plugin for BotEditorPlugin {
         app.insert_resource(EditorState {
             open,
             selected,
-            status: "Edit a bot, seat it, then Play match. Edits last until you quit.".into(),
+            status: "Edit a bot, choose its player, then Play match. Edits last until you quit.".into(),
             status_is_error: false,
             match_requested: None,
             help: false,
@@ -547,7 +547,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     ..default()
                 })
                 .with_children(|row| {
-                    row.spawn(label("Put this bot in seat", 13.0, DIM));
+                    row.spawn(label("Play as player", 13.0, DIM));
                     for (seat, letter) in SEAT_LETTERS.into_iter().enumerate() {
                         row.spawn(button(Action::Seat(seat), letter, Color::WHITE));
                     }
@@ -711,7 +711,7 @@ fn apply(
         }
         Action::Tournament => {
             state.match_requested = Some(MatchKind::Tournament);
-            state.info("Playing 24 games, one for every seating of the four bots...");
+            state.info("Playing 24 games, one for every order of the four players...");
         }
         Action::Help => state.help = !state.help,
         _ => {}
@@ -874,7 +874,7 @@ fn run_match(
             Err((entrant, error)) => {
                 let bot = &library.bots[library.seats[entrant]];
                 state.error(format!(
-                    "{} (seat {}): {error}",
+                    "{} (player {}): {error}",
                     bot.name, SEAT_LETTERS[entrant]
                 ));
             }
@@ -887,7 +887,7 @@ fn run_match(
         match BotScript::compile(&rules, &bot.source, seed * 10 + seat as u64) {
             Ok(script) => bots.push(script),
             Err(error) => {
-                state.status = format!("{} (seat {}): {error}", bot.name, SEAT_LETTERS[seat]);
+                state.status = format!("{} (player {}): {error}", bot.name, SEAT_LETTERS[seat]);
                 state.status_is_error = true;
                 return;
             }

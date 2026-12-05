@@ -99,6 +99,7 @@ def decide(state):
     print(scores(state), state.me, state.turn, state.turn_number, state.over)
     print(len(growth_cells(state)), sorted(PIECES)[0], PIECES["star"].size)
     print(state.players[2].name, len(state.players[0].remaining))
+    print(len(legal_moves(state, player=1)), len(legal_moves(state, seat=1)), state.players[2].player, state.players[2].seat)
     return PASS
 "#,
     );
@@ -107,7 +108,7 @@ def decide(state):
         decision.output,
         format!(
             "12 12 -1 None\n{expected_moves} {east_moves} polyp 1\n[0, 0, 0, 0] 0 0 0 False\n\
-             1 boulder 5\nBot 3 11\n"
+             1 boulder 5\nBot 3 11\n{east_moves} {east_moves} 2 2\n"
         )
     );
 }
@@ -302,5 +303,5 @@ def decide(state):
     );
     let decision = script.decide(&rules, &rules.initial_state(), PlayerId(0), &plain_seats());
     assert_eq!(decision.error, None);
-    assert_eq!(decision.output, "13 8 3\n-2 None\nTrue\n");
+    assert_eq!(decision.output, "13 8 3\n-2 -3\nTrue\n");
 }

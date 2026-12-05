@@ -17,8 +17,8 @@ def value(state, after):
     mine = len(growth_cells(after, me))
     theirs = 0
     for player in state.players:
-        if player.seat != me:
-            theirs += len(growth_cells(after, player.seat))
+        if player.player != me:
+            theirs += len(growth_cells(after, player.player))
     return MY_ROOM_WEIGHT * mine - THEIR_ROOM_WEIGHT * theirs
 
 

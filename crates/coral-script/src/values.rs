@@ -38,6 +38,7 @@ pub fn state(
         named(
             "Player",
             [
+                ("player", int(seat.0)),
                 ("seat", int(seat.0)),
                 (
                     "name",
@@ -88,9 +89,11 @@ pub fn board(rules: &Rules, state: &GameState) -> MontyObject {
             } else if !rules.board.contains(cell) {
                 int(-1)
             } else {
-                state
-                    .owner(&rules.board, cell)
-                    .map_or_else(MontyObject::none, |p| int(p.0))
+                match state.owner(&rules.board, cell) {
+                    Some(p) => int(p.0),
+                    None if rules.board.is_pearl(cell) => int(-3),
+                    None => MontyObject::none(),
+                }
             }
         }))
     }))

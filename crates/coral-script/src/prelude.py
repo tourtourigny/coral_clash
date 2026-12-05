@@ -1,10 +1,12 @@
 PASS = None
 
 
-def _seat(state, seat):
-    if seat is None:
+def _player(state, player, seat):
+    if player is None:
+        player = seat
+    if player is None:
         return state.turn
-    return seat
+    return player
 
 
 def _move_tuple(move):
@@ -16,18 +18,18 @@ def _move_tuple(move):
 
 
 def board(state):
-    """The reef as rows: board(state)[y][x] is a seat number (0-3), None (empty), -1 (off the reef)
-    or -2 (a rock)."""
+    """The reef as rows: board(state)[y][x] is a player number (0-3), None (empty), -1 (off the
+    reef), -2 (a rock) or -3 (a pearl nobody covers yet)."""
     return _board(state.id)
 
 
-def legal_moves(state, seat=None):
-    """Every legal move for `seat`, by default the player whose turn it is in `state`."""
-    return _legal_moves(state.id, _seat(state, seat))
+def legal_moves(state, player=None, seat=None):
+    """Every legal move for `player`, by default the player whose turn it is in `state`."""
+    return _legal_moves(state.id, _player(state, player, seat))
 
 
 def scores(state):
-    """The score of every seat in `state`: the number of cells their coral covers."""
+    """The score of every player in `state`: cells covered plus pearl points."""
     return _scores(state.id)
 
 
@@ -36,18 +38,18 @@ def apply(state, move):
     return _apply(state.id, _move_tuple(move))
 
 
-def growth_cells(state, seat=None):
-    """Empty cells where `seat`'s coral can grow next: every legal move covers one of them."""
-    return _growth(state.id, _seat(state, seat))
+def growth_cells(state, player=None, seat=None):
+    """Empty cells where `player`'s coral can grow next: every legal move covers one of them."""
+    return _growth(state.id, _player(state, player, seat))
 
 
-def placeable_pieces(state, seat=None):
-    """Names of `seat`'s remaining pieces that still fit somewhere on the reef."""
-    return _placeable(state.id, _seat(state, seat))
+def placeable_pieces(state, player=None, seat=None):
+    """Names of `player`'s remaining pieces that still fit somewhere on the reef."""
+    return _placeable(state.id, _player(state, player, seat))
 
 
 def playout(state, policy="biggest"):
-    """Plays the rest of the game quickly and returns every seat's final score. Each player
+    """Plays the rest of the game quickly and returns every player's final score. Each player
     places a random legal piece ("random") or a random one of its biggest pieces that fit
     ("biggest"). Each call is a different random game; up to 3000 calls per turn."""
     return _playout(state.id, policy)
