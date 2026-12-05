@@ -41,6 +41,8 @@ const SAVE_HOVER: Color = Color::srgb(0.22, 0.68, 0.38);
 const SEPARATOR: Color = Color::srgba(0.55, 0.7, 0.8, 0.25);
 const DIM: Color = Color::srgb(0.55, 0.7, 0.8);
 const ERROR: Color = Color::srgb(1.0, 0.55, 0.5);
+const HELP: Color = Color::srgb(0.85, 0.36, 0.33);
+const HELP_HOVER: Color = Color::srgb(0.95, 0.46, 0.4);
 const WARNING: Color = Color::srgb(0.78, 0.36, 0.1);
 const WARNING_HOVER: Color = Color::srgb(0.9, 0.46, 0.16);
 const WARNING_TEXT: Color = Color::srgb(1.0, 0.72, 0.45);
@@ -493,8 +495,12 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                                 border_radius: BorderRadius::all(px(5)),
                                 ..default()
                             },
-                            BackgroundColor(BUTTON),
-                            children![(label("How to write a bot", 13.0, Color::WHITE), HelpLabel)],
+                            BackgroundColor(HELP),
+                            Palette {
+                                idle: HELP,
+                                hover: HELP_HOVER,
+                            },
+                            children![(label("How to write a bot", 14.0, Color::WHITE), HelpLabel)],
                         ));
                         buttons.spawn(button(Action::Close, "Close (E)", Color::WHITE));
                     });

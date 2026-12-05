@@ -162,14 +162,16 @@ fn the_help_pages_open_and_close() {
     press(&mut app, "How to write a bot");
     assert!(common::has_button(&mut app, "Back to the code"));
     let shown = texts(&mut app);
-    for function in [
-        "legal_moves(state, seat=None)",
-        "apply(state, move)",
-        "playout(state, policy=\"biggest\")",
-    ] {
+    let prelude = include_str!("../../coral-script/src/prelude.py");
+    let functions = prelude
+        .lines()
+        .filter_map(|line| line.strip_prefix("def "))
+        .filter(|def| !def.starts_with('_'))
+        .map(|def| &def[..def.find('(').unwrap() + 1]);
+    for function in functions {
         assert!(
-            shown.iter().any(|t| t == function),
-            "{function} is documented"
+            shown.iter().any(|t| t.starts_with(function)),
+            "{function}...) is documented"
         );
     }
     press(&mut app, "Back to the code");
