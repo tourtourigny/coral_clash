@@ -6,8 +6,8 @@ use bevy::text::EditableText;
 use coral_online::{Error, Team, TeamBot, VersionInfo};
 
 use super::{
-    Action, BotLibrary, CodeEditor, DIM, EditorState, LibraryBot, button, label, load_into_editor,
-    remove_bots, save_button,
+    Action, BotLibrary, CodeEditor, DIM, EditorState, LibraryBot, WARNING_TEXT, button, label,
+    load_into_editor, remove_bots, save_button, warning_button,
 };
 use crate::online::{Online, OnlineReply, OnlineRequest};
 
@@ -18,8 +18,37 @@ pub struct TeamCopy {
     pub team_id: String,
     pub bot_id: String,
     pub base: Option<i64>,
+    /// The number players see for `base` (1, 2, 3... per bot).
+    pub base_number: Option<i64>,
     pub latest: Option<i64>,
     pub latest_by: Option<String>,
+    /// An older version loaded from the history: its number and code.
+    pub loaded: Option<(i64, String)>,
+}
+
+impl TeamCopy {
+    fn new(team_id: String, bot_id: String, id: Option<i64>, number: Option<i64>) -> Self {
+        Self {
+            team_id,
+            bot_id,
+            base: id,
+            base_number: number.or(id),
+            latest: id,
+            latest_by: None,
+            loaded: None,
+        }
+    }
+}
+
+/// Whether `bot` has changes that are in no saved version: edited since the version it follows
+/// or since the old version loaded from the history.
+pub(super) fn has_unsaved_changes(bot: &LibraryBot) -> bool {
+    let from_history = bot
+        .team
+        .as_ref()
+        .and_then(|c| c.loaded.as_ref())
+        .is_some_and(|(_, code)| *code == bot.source);
+    bot.edited() && !from_history
 }
 
 #[derive(Default)]
@@ -33,6 +62,8 @@ pub(super) struct TeamState {
     pub history: Option<(String, Vec<VersionInfo>)>,
     /// The next refresh replaces this bot's code even if it has local edits.
     pub reload: Option<String>,
+    /// A history version waiting for the player to confirm losing unsaved changes.
+    pub confirm_load: Option<i64>,
 }
 
 impl TeamState {
@@ -239,13 +270,32 @@ pub(super) fn apply_team(
         }
         Action::CloseHistory => state.team.history = None,
         Action::LoadVersion(version) => {
-            if let Some((bot, _)) = &state.team.history {
+            let Some((bot_id, _)) = &state.team.history else {
+                return true;
+            };
+            let unsaved = find_team_bot(library, bot_id)
+                .is_some_and(|i| has_unsaved_changes(&library.bots[i]));
+            if unsaved {
+                state.team.confirm_load = Some(version);
+            } else {
+                state.team.confirm_load = None;
+                online.send(OnlineRequest::Version {
+                    bot: bot_id.clone(),
+                    version,
+                });
+            }
+        }
+        Action::ConfirmLoad => {
+            if let (Some(version), Some((bot, _))) =
+                (state.team.confirm_load.take(), &state.team.history)
+            {
                 online.send(OnlineRequest::Version {
                     bot: bot.clone(),
                     version,
                 });
             }
         }
+        Action::CancelLoad => state.team.confirm_load = None,
         Action::LoadTheirs => {
             if let (Some((bot, _)), Some(team)) = (state.team.conflict.take(), team_id) {
                 state.team.reload = Some(bot);
@@ -302,6 +352,8 @@ fn merge_team_bots(
                 copy.latest_by = remote.saved_by_name;
                 if follow {
                     copy.base = remote.version_id;
+                    copy.base_number = remote.version_number.or(remote.version_id);
+                    copy.loaded = None;
                     bot.original.clone_from(&code);
                     bot.source = code;
                 }
@@ -311,11 +363,13 @@ fn merge_team_bots(
                 original: code.clone(),
                 source: code,
                 team: Some(TeamCopy {
-                    team_id: team.to_string(),
-                    bot_id: remote.bot_id,
-                    base: remote.version_id,
-                    latest: remote.version_id,
                     latest_by: remote.saved_by_name,
+                    ..TeamCopy::new(
+                        team.to_string(),
+                        remote.bot_id,
+                        remote.version_id,
+                        remote.version_number,
+                    )
                 }),
             }),
         }
@@ -398,11 +452,13 @@ fn handle_reply(
                 original: code.clone(),
                 source: code,
                 team: Some(TeamCopy {
-                    team_id: team.clone(),
-                    bot_id: created.bot_id,
-                    base: Some(created.version_id),
-                    latest: Some(created.version_id),
                     latest_by: Some(state.team.my_name.clone()),
+                    ..TeamCopy::new(
+                        team.clone(),
+                        created.bot_id,
+                        Some(created.version_id),
+                        created.version_number,
+                    )
                 }),
             });
             let original = library.bots[from].original.clone();
@@ -426,11 +482,14 @@ fn handle_reply(
                 entry.original = code;
                 let copy = entry.team.as_mut().expect("team bot");
                 copy.base = Some(saved.version_id);
+                copy.base_number = saved.version_number.or(Some(saved.version_id));
                 copy.latest = Some(saved.version_id);
                 copy.latest_by = Some(state.team.my_name.clone());
+                copy.loaded = None;
             }
             state.team.conflict = None;
-            state.info(format!("Saved version {}.", saved.version_id));
+            let number = saved.version_number.unwrap_or(saved.version_id);
+            state.info(format!("Saved as version {number}."));
             if let Some(team) = state.team.team() {
                 online.send(OnlineRequest::Bots {
                     team: team.id.clone(),
@@ -469,10 +528,21 @@ fn handle_reply(
             result: Ok(code),
         } => {
             if let Some(i) = find_team_bot(library, &bot) {
-                library.bots[i].source = code;
+                let number = state
+                    .team
+                    .history
+                    .as_ref()
+                    .and_then(|(_, versions)| versions.iter().find(|v| v.version_id == version))
+                    .and_then(|v| v.version_number)
+                    .unwrap_or(version);
+                let entry = &mut library.bots[i];
+                entry.source.clone_from(&code);
+                if let Some(copy) = entry.team.as_mut() {
+                    copy.loaded = (entry.source != entry.original).then_some((number, code));
+                }
                 state.select(i, library);
                 state.info(format!(
-                    "Version {version} is in the editor. Save to team to make it the latest."
+                    "Version {number} is in the editor. Save to team to make it the latest version."
                 ));
             }
         }
@@ -509,12 +579,17 @@ fn handle_reply(
 
 /// The label a team bot gets in the bot list.
 pub(super) fn team_bot_label(bot: &LibraryBot, copy: &TeamCopy) -> String {
-    let mut text = match copy.base {
+    let from_history = copy.loaded.as_ref().filter(|_| bot.edited());
+    let number = from_history.map(|(n, _)| *n).or(copy.base_number);
+    let mut text = match number {
         Some(v) => format!("{} v{v}", bot.name),
         None => bot.name.clone(),
     };
     if bot.edited() {
         text.push_str(" *");
+    }
+    if from_history.is_some() {
+        text.push_str(" (from history)");
     }
     if copy.latest > copy.base {
         text.push_str(" (newer online)");
@@ -539,7 +614,10 @@ pub(super) fn redraw_team(
     let shown = |on: bool| if on { Display::Flex } else { Display::None };
     for (entity, display) in [
         (info, shown(team.is_some())),
-        (conflict, shown(state.team.conflict.is_some())),
+        (
+            conflict,
+            shown(state.team.conflict.is_some() || state.team.confirm_load.is_some()),
+        ),
         (history, shown(state.team.history.is_some())),
     ] {
         if let Ok(mut node) = nodes.get_mut(entity) {
@@ -601,11 +679,32 @@ pub(super) fn redraw_team(
     if state.team.conflict.is_some() {
         commands.entity(conflict).with_children(|row| {
             row.spawn(button(Action::LoadTheirs, "Load theirs", Color::WHITE));
-            row.spawn(button(
-                Action::Overwrite,
-                "Overwrite with mine",
-                Color::WHITE,
+            row.spawn(warning_button(Action::Overwrite, "Overwrite with mine"));
+            row.spawn(label(
+                "Overwrite makes your code the latest; theirs stays in History.",
+                12.0,
+                DIM,
             ));
+        });
+    } else if let Some(version) = state.team.confirm_load {
+        let number = state
+            .team
+            .history
+            .as_ref()
+            .and_then(|(_, versions)| versions.iter().find(|v| v.version_id == version))
+            .and_then(|v| v.version_number)
+            .unwrap_or(version);
+        commands.entity(conflict).with_children(|row| {
+            row.spawn(label(
+                format!("You have unsaved changes. Load v{number} and lose them?"),
+                13.0,
+                WARNING_TEXT,
+            ));
+            row.spawn(warning_button(
+                Action::ConfirmLoad,
+                format!("Load v{number} anyway"),
+            ));
+            row.spawn(button(Action::CancelLoad, "Cancel", Color::WHITE));
         });
     }
 
@@ -633,12 +732,10 @@ pub(super) fn redraw_team(
                     .as_deref()
                     .map(|n| format!(" - {n}"))
                     .unwrap_or_default();
+                let number = version.version_number.unwrap_or(version.version_id);
                 list.spawn(button(
                     Action::LoadVersion(version.version_id),
-                    format!(
-                        "v{}  {}  {time}{note}",
-                        version.version_id, version.saved_by_name
-                    ),
+                    format!("v{number}  {}  {time}{note}", version.saved_by_name),
                     Color::WHITE,
                 ));
             }

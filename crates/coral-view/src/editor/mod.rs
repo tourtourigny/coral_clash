@@ -37,6 +37,9 @@ const SAVE_HOVER: Color = Color::srgb(0.22, 0.68, 0.38);
 const SEPARATOR: Color = Color::srgba(0.55, 0.7, 0.8, 0.25);
 const DIM: Color = Color::srgb(0.55, 0.7, 0.8);
 const ERROR: Color = Color::srgb(1.0, 0.55, 0.5);
+const WARNING: Color = Color::srgb(0.78, 0.36, 0.1);
+const WARNING_HOVER: Color = Color::srgb(0.9, 0.46, 0.16);
+const WARNING_TEXT: Color = Color::srgb(1.0, 0.72, 0.45);
 const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
 
 /// The bots every player starts with: random, greedy on cells, and greedy on points.
@@ -206,6 +209,8 @@ enum Action {
     History,
     CloseHistory,
     LoadVersion(i64),
+    ConfirmLoad,
+    CancelLoad,
     LoadTheirs,
     Overwrite,
     NewBot,
@@ -315,7 +320,8 @@ impl Plugin for BotEditorPlugin {
         app.insert_resource(EditorState {
             open,
             selected,
-            status: "Edit a bot, choose its player, then Play match. Edits last until you quit.".into(),
+            status: "Edit a bot, choose its player, then Play match. Edits last until you quit."
+                .into(),
             status_is_error: false,
             match_requested: None,
             help: false,
@@ -377,6 +383,26 @@ fn save_button(action: Action, text: impl Into<String>) -> impl Bundle {
             hover: SAVE_HOVER,
         },
         children![label(text, 16.0, Color::WHITE)],
+    )
+}
+
+/// An orange button, for an action that replaces someone's work.
+fn warning_button(action: Action, text: impl Into<String>) -> impl Bundle {
+    (
+        Button,
+        Hovered::default(),
+        action,
+        Node {
+            padding: UiRect::axes(px(9), px(5)),
+            border_radius: BorderRadius::all(px(5)),
+            ..default()
+        },
+        BackgroundColor(WARNING),
+        Palette {
+            idle: WARNING,
+            hover: WARNING_HOVER,
+        },
+        children![label(text, 13.0, Color::WHITE)],
     )
 }
 
@@ -1200,7 +1226,7 @@ fn redraw(
         text.0 = match &bot.team {
             Some(copy) => {
                 let version = copy
-                    .base
+                    .base_number
                     .map(|v| format!(" version {v}"))
                     .unwrap_or_default();
                 let newer = match (copy.latest > copy.base, &copy.latest_by) {

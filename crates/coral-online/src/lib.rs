@@ -102,6 +102,9 @@ pub struct TeamBot {
     pub name: String,
     /// `None` only for a bot whose first version was never saved.
     pub version_id: Option<i64>,
+    /// The version's number for this bot (1, 2, 3...); `None` before the numbering migration.
+    #[serde(default)]
+    pub version_number: Option<i64>,
     pub code: Option<String>,
     pub saved_by_name: Option<String>,
     pub saved_at: Option<String>,
@@ -111,11 +114,15 @@ pub struct TeamBot {
 pub struct CreatedBot {
     pub bot_id: String,
     pub version_id: i64,
+    #[serde(default)]
+    pub version_number: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct SavedVersion {
     pub version_id: i64,
+    #[serde(default)]
+    pub version_number: Option<i64>,
     pub saved_at: String,
 }
 
@@ -123,6 +130,8 @@ pub struct SavedVersion {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct VersionInfo {
     pub version_id: i64,
+    #[serde(default)]
+    pub version_number: Option<i64>,
     pub note: Option<String>,
     pub saved_by_name: String,
     pub saved_at: String,

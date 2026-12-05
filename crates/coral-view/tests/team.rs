@@ -19,6 +19,7 @@ fn reefer(version: i64, code: &str, by: &str) -> TeamBot {
         bot_id: "bot-1".into(),
         name: "reefer".into(),
         version_id: Some(version),
+        version_number: None,
         code: Some(code.into()),
         saved_by_name: Some(by.into()),
         saved_at: Some("2026-11-10T20:00:00Z".into()),
@@ -130,6 +131,7 @@ fn a_stale_save_is_refused_and_can_overwrite_on_purpose() {
             code: "my edit".into(),
             result: Ok(SavedVersion {
                 version_id: 5,
+                version_number: None,
                 saved_at: "2026-11-10T20:05:00Z".into(),
             }),
         },
@@ -217,6 +219,7 @@ fn an_example_bot_is_saved_as_a_new_team_bot() {
             result: Ok(CreatedBot {
                 bot_id: "bot-2".into(),
                 version_id: 7,
+                version_number: None,
             }),
         },
     );
@@ -246,12 +249,14 @@ fn an_old_version_comes_back_from_the_history() {
             result: Ok(vec![
                 VersionInfo {
                     version_id: 3,
+                    version_number: None,
                     note: None,
                     saved_by_name: "Finn".into(),
                     saved_at: "2026-11-10T20:00:00Z".into(),
                 },
                 VersionInfo {
                     version_id: 2,
+                    version_number: None,
                     note: Some("first try".into()),
                     saved_by_name: "Erin".into(),
                     saved_at: "2026-11-10T19:00:00Z".into(),
@@ -276,7 +281,7 @@ fn an_old_version_comes_back_from_the_history() {
         },
     );
     assert_eq!(editor_text(&mut app), "v2 code");
-    assert!(has_button(&mut app, "reefer v3 *"));
+    assert!(has_button(&mut app, "reefer v2 * (from history)"));
 }
 
 #[test]
@@ -336,5 +341,126 @@ fn leaving_removes_the_team_bots() {
         texts(&mut app)
             .iter()
             .any(|t| t == "Editing level1_drifter.py")
+    );
+}
+
+/// Answers the history request for reefer with two versions whose database ids (4712, 4719)
+/// differ from the numbers players see (1, 2).
+fn open_numbered_history(app: &mut bevy::prelude::App) {
+    press(app, "History");
+    requests(app);
+    let version = |id, number, by: &str| VersionInfo {
+        version_id: id,
+        version_number: Some(number),
+        note: None,
+        saved_by_name: by.into(),
+        saved_at: "2026-11-10T20:00:00Z".into(),
+    };
+    reply(
+        app,
+        OnlineReply::History {
+            bot: "bot-1".into(),
+            result: Ok(vec![version(4719, 2, "Finn"), version(4712, 1, "Erin")]),
+        },
+    );
+}
+
+fn numbered_team() -> bevy::prelude::App {
+    let mut app = joined();
+    reply(
+        &mut app,
+        OnlineReply::Bots {
+            team: "team-1".into(),
+            result: Ok(vec![TeamBot {
+                version_id: Some(4719),
+                version_number: Some(2),
+                ..reefer(4719, "v2 code", "Finn")
+            }]),
+        },
+    );
+    press(&mut app, "reefer v2");
+    app
+}
+
+#[test]
+fn versions_are_numbered_per_bot_not_by_database_id() {
+    let mut app = numbered_team();
+    open_numbered_history(&mut app);
+    assert!(has_button(&mut app, "v1  Erin  2026-11-10 20:00"));
+    assert!(!texts(&mut app).iter().any(|t| t.contains("4712")));
+
+    type_code(&mut app, "my edit");
+    press(&mut app, "Save to team");
+    assert!(
+        matches!(
+            &requests(&mut app)[..],
+            [OnlineRequest::Save {
+                base: Some(4719),
+                ..
+            }]
+        ),
+        "saves still check against the database id"
+    );
+    reply(
+        &mut app,
+        OnlineReply::Saved {
+            bot: "bot-1".into(),
+            code: "my edit".into(),
+            result: Ok(SavedVersion {
+                version_id: 4800,
+                version_number: Some(3),
+                saved_at: "2026-11-10T20:05:00Z".into(),
+            }),
+        },
+    );
+    assert!(has_button(&mut app, "reefer v3"));
+    assert!(texts(&mut app).iter().any(|t| t == "Saved as version 3."));
+}
+
+#[test]
+fn loading_an_old_version_over_unsaved_edits_asks_first() {
+    let mut app = numbered_team();
+    type_code(&mut app, "my edit");
+    open_numbered_history(&mut app);
+
+    press(&mut app, "v1  Erin  2026-11-10 20:00");
+    assert!(
+        requests(&mut app).is_empty(),
+        "nothing is loaded before confirming"
+    );
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|t| t == "You have unsaved changes. Load v1 and lose them?")
+    );
+    press(&mut app, "Cancel");
+    assert_eq!(editor_text(&mut app), "my edit");
+    assert!(!has_button(&mut app, "Load v1 anyway"));
+
+    press(&mut app, "v1  Erin  2026-11-10 20:00");
+    press(&mut app, "Load v1 anyway");
+    assert_eq!(
+        requests(&mut app),
+        [OnlineRequest::Version {
+            bot: "bot-1".into(),
+            version: 4712
+        }]
+    );
+    reply(
+        &mut app,
+        OnlineReply::Version {
+            bot: "bot-1".into(),
+            version: 4712,
+            result: Ok("v1 code".into()),
+        },
+    );
+    assert_eq!(editor_text(&mut app), "v1 code");
+    assert!(has_button(&mut app, "reefer v1 * (from history)"));
+
+    press(&mut app, "v2  Finn  2026-11-10 20:00");
+    assert_eq!(
+        requests(&mut app).len(),
+        1,
+        "an unchanged old version is not unsaved work, so switching again needs no confirmation"
     );
 }
