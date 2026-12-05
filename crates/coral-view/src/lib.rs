@@ -12,7 +12,8 @@ use bevy::prelude::*;
 
 pub use camera::OrbitCamera;
 pub use editor::{
-    BotEditorPlugin, BotLibrary, EXAMPLE_BOTS, EditorStartsOpen, LibraryBot, TeamCopy, TeamField,
+    BotEditorPlugin, BotLibrary, CodeEditor, EXAMPLE_BOTS, EditorStartsOpen, LibraryBot,
+    PastedText, TeamCopy, TeamField,
 };
 pub use online::{Online, OnlineReply, OnlineRequest, SupabasePlugin};
 pub use replay::{Replay, SPEEDS, SidePanel, TournamentSummary, ViewInput, tournament_replay};

@@ -2,7 +2,9 @@
 //! match runner that puts any four bots on the reef. Players who join a team also see the team's
 //! bots and save their work for the team (see [`team`]).
 
+mod console;
 mod help;
+mod paste;
 mod scroll;
 mod team;
 
@@ -20,6 +22,7 @@ use coral_script::{BotScript, play_game, seats_for};
 use crate::online::Online;
 use crate::replay::{Replay, SidePanel, ViewInput, tournament_replay};
 use crate::scene::color_of;
+pub use paste::PastedText;
 use team::{InputField, InputValues, TeamState};
 pub use team::{InputField as TeamField, TeamCopy};
 
@@ -218,6 +221,7 @@ enum Action {
     Rename,
     Help,
     Tournament,
+    CopyConsole,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -286,18 +290,20 @@ struct BotList;
 struct SeatRow;
 
 #[derive(Component)]
-struct Status;
+pub(super) struct Status;
 
 #[derive(Component)]
 struct EditorTitle;
 
 #[derive(Component)]
-struct CodeEditor;
+pub struct CodeEditor;
 
 pub struct BotEditorPlugin;
 
 impl Plugin for BotEditorPlugin {
     fn build(&self, app: &mut App) {
+        paste::plugin(app);
+        console::plugin(app);
         if !app.world().contains_resource::<BotLibrary>() {
             app.insert_resource(BotLibrary::new(
                 Vec::new(),
@@ -564,6 +570,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     });
                 });
             help::spawn_help(panel);
+            console::spawn_console(panel);
             team::spawn_save_rows(panel);
             panel.spawn(separator());
             panel
@@ -606,7 +613,6 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                         Color::WHITE,
                     ));
                 });
-            panel.spawn((label("", 13.0, DIM), Status));
         });
 }
 
@@ -740,6 +746,7 @@ fn apply(
             state.info("Playing 24 games, one for every order of the four players...");
         }
         Action::Help => state.help = !state.help,
+        Action::CopyConsole => {}
         _ => {}
     }
 }

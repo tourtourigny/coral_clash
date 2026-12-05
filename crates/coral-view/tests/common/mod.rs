@@ -89,9 +89,37 @@ fn type_into(app: &mut App, editor: Entity, code: &str) {
     app.update();
 }
 
+/// Pastes `text` into a team field, or into the code editor for `None`, as the browser's paste
+/// event does.
+pub fn paste(app: &mut App, field: Option<TeamField>, text: &str) {
+    let entity = match field {
+        Some(field) => {
+            let world = app.world_mut();
+            let mut fields = world.query::<(Entity, &TeamField)>();
+            fields
+                .iter(world)
+                .find(|(_, f)| **f == field)
+                .map(|(e, _)| e)
+                .unwrap()
+        }
+        None => code_editor(app),
+    };
+    let world = app.world_mut();
+    world
+        .resource_mut::<InputFocus>()
+        .set(entity, FocusCause::Pressed);
+    world
+        .resource_mut::<coral_view::PastedText>()
+        .0
+        .push(text.into());
+    app.update();
+    app.world_mut().resource_mut::<InputFocus>().clear();
+    app.update();
+}
+
 fn code_editor(app: &mut App) -> Entity {
     let world = app.world_mut();
-    let mut editors = world.query_filtered::<Entity, (With<EditableText>, Without<TeamField>)>();
+    let mut editors = world.query_filtered::<Entity, With<coral_view::CodeEditor>>();
     editors.single(world).unwrap()
 }
 

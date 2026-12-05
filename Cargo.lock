@@ -2421,6 +2421,8 @@ dependencies = [
  "coral-online",
  "coral-rules",
  "coral-script",
+ "wasm-bindgen",
+ "web-sys",
  "winit",
 ]
 

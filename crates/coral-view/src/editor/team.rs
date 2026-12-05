@@ -152,7 +152,7 @@ fn row() -> Node {
 pub(super) fn spawn_team_rows(panel: &mut ChildSpawnerCommands) {
     panel.spawn((row(), JoinRow)).with_children(|row| {
         row.spawn(label("Team code", 13.0, DIM));
-        row.spawn(input(InputField::Code, 110.0, 12, ""));
+        row.spawn(input(InputField::Code, 110.0, 40, ""));
         row.spawn(label("Your name", 13.0, DIM));
         row.spawn(input(InputField::Name, 130.0, 40, ""));
         row.spawn(button(Action::Join, "Join team", Color::WHITE));
@@ -208,7 +208,7 @@ pub(super) fn apply_team(
     let team_id = state.team.team().map(|t| t.id.clone());
     match action {
         Action::Join => {
-            let code = inputs.code.trim();
+            let code = join_code_in(&inputs.code);
             if code.is_empty() {
                 state.error("Type your team's join code first.");
             } else {
@@ -322,6 +322,19 @@ pub(super) fn apply_team(
         _ => return false,
     }
     true
+}
+
+/// The join code in what was typed or pasted: the one word with eight letters and digits
+/// (`K7MP-2QXA`), so "Code: K7MP-2QXA" works too, or else everything typed.
+fn join_code_in(typed: &str) -> &str {
+    let codes: Vec<&str> = typed
+        .split(|c: char| c.is_whitespace() || c == ':' || c == ',')
+        .filter(|w| w.chars().filter(char::is_ascii_alphanumeric).count() == 8)
+        .collect();
+    match codes[..] {
+        [only] => only,
+        _ => typed.trim(),
+    }
 }
 
 fn find_team_bot(library: &BotLibrary, bot_id: &str) -> Option<usize> {

@@ -3,7 +3,9 @@
 
 mod common;
 
-use common::{app, editor_text, has_button, press, reply, requests, texts, type_code, type_field};
+use common::{
+    app, editor_text, has_button, paste, press, reply, requests, texts, type_code, type_field,
+};
 use coral_online::{CreatedBot, Error, SavedVersion, Team, TeamBot, VersionInfo};
 use coral_view::{OnlineReply, OnlineRequest, TeamField};
 
@@ -462,5 +464,34 @@ fn loading_an_old_version_over_unsaved_edits_asks_first() {
         requests(&mut app).len(),
         1,
         "an unchanged old version is not unsaved work, so switching again needs no confirmation"
+    );
+}
+
+#[test]
+fn a_pasted_team_code_joins_even_with_words_and_a_line_break_around_it() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    paste(&mut app, Some(TeamField::Code), "Code: abcd-efgh\n");
+    type_field(&mut app, TeamField::Name, "Erin");
+    press(&mut app, "Join team");
+    assert_eq!(
+        requests(&mut app),
+        [OnlineRequest::Join {
+            code: "abcd-efgh".into(),
+            name: "Erin".into()
+        }]
+    );
+}
+
+#[test]
+fn pasted_code_keeps_its_lines_in_the_editor() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    press(&mut app, "level1_drifter");
+    type_code(&mut app, "");
+    paste(&mut app, None, "def decide(state):\r\n    return PASS\r\n");
+    assert_eq!(
+        editor_text(&mut app),
+        "def decide(state):\n    return PASS\n"
     );
 }
