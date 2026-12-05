@@ -2,6 +2,7 @@
 //! match runner that puts any four bots on the reef. Players who join a team also see the team's
 //! bots and save their work for the team (see [`team`]).
 
+mod code_view;
 mod console;
 mod help;
 mod paste;
@@ -68,7 +69,7 @@ const NEW_BOT_TEMPLATE: &str = include_str!("../../../../bots/starter.py");
 fn cursor_style() -> TextCursorStyle {
     TextCursorStyle {
         color: Color::srgb(0.95, 0.85, 0.4),
-        selection_color: Color::srgba(0.3, 0.55, 0.85, 0.6),
+        selection_color: Color::srgba(0.3, 0.55, 0.85, 0.45),
         unfocused_selection_color: Color::NONE,
         selected_text_color: None,
         ..default()
@@ -355,6 +356,7 @@ impl Plugin for BotEditorPlugin {
                 editor_keys,
                 route_input,
                 scroll::update_scroll_bars,
+                code_view::sync_code_view,
                 (show_panel, redraw).after(run_match),
             ),
         );
@@ -529,7 +531,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                         flex_grow: 1.0,
                         min_height: px(0),
                         padding: UiRect {
-                            left: px(8),
+                            left: px(2),
                             right: px(16),
                             top: px(8),
                             bottom: px(8),
@@ -542,8 +544,9 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     CodePane,
                 ))
                 .with_children(|pane| {
-                    let code = pane
-                        .spawn((
+                    let code = code_view::spawn_code_area(
+                        pane,
+                        (
                             TextInput,
                             EditableText {
                                 allow_newlines: true,
@@ -554,7 +557,8 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                                 font_size: FontSize::Px(13.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(0.85, 0.93, 0.97)),
+                            TextColor(Color::NONE),
+                            TextLayout::no_wrap(),
                             cursor_style(),
                             Node {
                                 width: percent(100),
@@ -562,9 +566,8 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                                 ..default()
                             },
                             CodeEditor,
-                        ))
-                        .observe(scroll::on_wheel)
-                        .id();
+                        ),
+                    );
                     pane.spawn(scroll::scroll_bar(code)).with_children(|bar| {
                         bar.spawn(scroll::thumb()).observe(scroll::on_thumb_drag);
                     });
