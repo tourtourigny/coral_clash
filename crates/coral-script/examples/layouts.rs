@@ -1,5 +1,5 @@
 //! Compares reef layouts by how far apart they push the bots: every bot plays against three
-//! Blockers (level 3) from random openings, and the spread of their score gaps shows how
+//! Blockers from random openings, and the spread of their score gaps shows how
 //! distinguishable the bots are on that layout.
 //!
 //! ```text
@@ -9,24 +9,12 @@
 use coral_rules::{Move, PLAYERS, PlayerId, Rules, RulesConfig, StartLayout};
 use coral_script::{BotScript, Seat, seats_for};
 
-const BLOCKER: &str = include_str!("../../../bots/level3_blocker.py");
-const BOTS: [(&str, &str); 7] = [
-    ("Drifter", include_str!("../../../bots/level1_drifter.py")),
-    ("Brute", include_str!("../../../bots/level2_brute.py")),
-    ("Grower", include_str!("../../../bots/level4_grower.py")),
-    (
-        "Strategist",
-        include_str!("../../../bots/level5_strategist.py"),
-    ),
-    (
-        "Tidecaster",
-        include_str!("../../../bots/alt_montecarlo.py"),
-    ),
-    ("Urchin", include_str!("../../../bots/alt_paranoid.py")),
-    (
-        "Cartographer",
-        include_str!("../../../bots/alt_territory.py"),
-    ),
+const BLOCKER: &str = include_str!("../../../bots/blocker.py");
+const BOTS: [(&str, &str); 4] = [
+    ("Drifter", include_str!("../../../bots/drifter.py")),
+    ("Brute", include_str!("../../../bots/brute.py")),
+    ("Grower", include_str!("../../../bots/grower.py")),
+    ("Monte Carlo", include_str!("../../../bots/monte_carlo.py")),
 ];
 
 struct Rng(u64);

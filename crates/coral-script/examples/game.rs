@@ -4,14 +4,14 @@
 //! cargo run --release -p coral-script --example game -- [--seed N] A.py B.py C.py D.py
 //! ```
 //!
-//! Seats without a file run `bots/starter.py`.
+//! Seats without a file run the new-bot template.
 
 use std::process::ExitCode;
 
 use coral_rules::{Move, PlayerId, Rules, RulesConfig};
 use coral_script::{BotScript, play_game, seats_for};
 
-const STARTER: &str = include_str!("../../../bots/starter.py");
+const STARTER: &str = coral_script::NEW_BOT;
 
 fn main() -> ExitCode {
     let mut seed = 1;

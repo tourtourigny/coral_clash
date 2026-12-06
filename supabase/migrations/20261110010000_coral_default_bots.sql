@@ -13,9 +13,16 @@ create table if not exists private.coral_default_bots (
 
 revoke all on private.coral_default_bots from public, anon, authenticated;
 
-insert into private.coral_default_bots (name, code, position) values ('Drifter', $bot$# Level 1 - Drifter
+insert into private.coral_default_bots (name, code, position) values ('Drifter', $bot$# Drifter
 #
-# Plays any legal move at random.
+# The idea: play any move, at random.
+#
+# Good at: nothing! It is the simplest bot that works, so it is a good start.
+# Weak at: it does not care about size, pearls or room to grow.
+#
+# Try this:
+# - Add print(len(legal_moves(state))) in decide, play a match and read the Console.
+# - Change NAME and COLOR to make the bot yours.
 import random
 
 NAME = "Drifter"
@@ -23,14 +30,28 @@ COLOR = "#9ad0ec"
 
 
 def decide(state):
-    return random.choice(legal_moves(state))
+    # Every move you can play now. The list is never empty: when you can't
+    # play, the game skips your turn without asking.
+    moves = legal_moves(state)
+
+    # Pick one of them at random.
+    return random.choice(moves)
 $bot$, 1)
 on conflict (name) do update set code = excluded.code, position = excluded.position;
 
-insert into private.coral_default_bots (name, code, position) values ('Brute', $bot$# Level 2 - Brute
+insert into private.coral_default_bots (name, code, position) values ('Brute', $bot$# Brute
 #
-# Always places its biggest piece that fits, anywhere. Big pieces score the most and only get harder
-# to fit as the reef fills up, but it pays no attention to where it grows.
+# The idea: always place the biggest piece that fits.
+#
+# Good at: big pieces get harder to fit as the reef fills up, so placing them
+# first is a good habit.
+# Weak at: it ignores pearls, and it does not care where it grows, so it can
+# block itself in.
+#
+# Try this:
+# - Use m.points instead of m.size: the bot then also counts pearls.
+#   (That is the Pearl Diver.)
+# - Among the biggest moves, pick the one closest to the middle of the reef.
 import random
 
 NAME = "Brute"
@@ -39,15 +60,31 @@ COLOR = "#e8a87c"
 
 def decide(state):
     moves = legal_moves(state)
+
+    # The size of the biggest piece that fits somewhere.
     biggest = max([m.size for m in moves])
-    return random.choice([m for m in moves if m.size == biggest])
+
+    # Keep only the moves with a piece that big...
+    big_moves = [m for m in moves if m.size == biggest]
+
+    # ...and pick one of them at random.
+    return random.choice(big_moves)
 $bot$, 2)
 on conflict (name) do update set code = excluded.code, position = excluded.position;
 
-insert into private.coral_default_bots (name, code, position) values ('Pearl Diver', $bot$# Basic - Pearl Diver
+insert into private.coral_default_bots (name, code, position) values ('Pearl Diver', $bot$# Pearl Diver
 #
-# The Brute's greedy rule, but on points instead of size: plays whichever legal move scores the
-# most right now, pearls included, picking at random among the moves that tie.
+# The idea: play the move that scores the most points right now, pearls
+# included. A pearl is worth 3 extra points.
+#
+# Good at: it never misses a pearl it can reach this turn.
+# Weak at: it only thinks about this turn. It does not care about room to grow
+# or about taking room away from the others.
+#
+# Try this:
+# - Print best to see how many points the chosen move scores.
+# - Look at PEARLS: the pearls are near the middle. Could you head for them
+#   earlier, before the others take them?
 import random
 
 NAME = "Pearl Diver"
@@ -56,8 +93,15 @@ COLOR = "#d96ba0"
 
 def decide(state):
     moves = legal_moves(state)
+
+    # The most points a move can score now: its size, plus 3 per pearl.
     best = max([m.points for m in moves])
-    return random.choice([m for m in moves if m.points == best])
+
+    # Keep only the moves that score that much...
+    best_moves = [m for m in moves if m.points == best]
+
+    # ...and pick one of them at random.
+    return random.choice(best_moves)
 $bot$, 3)
 on conflict (name) do update set code = excluded.code, position = excluded.position;
 

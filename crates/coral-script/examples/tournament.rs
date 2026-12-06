@@ -8,14 +8,14 @@
 //! The standard 15-wide garden reef is used unless `--width` (a plain reef), `--garden` (the
 //! 13-wide garden) or `--garden-xl` (the 14-wide one) is given.
 //!
-//! Missing bots are filled with `bots/starter.py`.
+//! Missing bots are filled with the new-bot template.
 
 use std::process::ExitCode;
 
 use coral_rules::{PLAYERS, PlayerId, Rules, RulesConfig, StartLayout};
 use coral_script::{Agreement, run_tournament};
 
-const STARTER: &str = include_str!("../../../bots/starter.py");
+const STARTER: &str = coral_script::NEW_BOT;
 const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
 
 fn main() -> ExitCode {
@@ -36,12 +36,8 @@ fn main() -> ExitCode {
             _ => files.push(arg),
         }
     }
-    let paths: [String; PLAYERS] = std::array::from_fn(|i| {
-        files
-            .get(i)
-            .cloned()
-            .unwrap_or_else(|| "bots/starter.py".into())
-    });
+    let paths: [String; PLAYERS] =
+        std::array::from_fn(|i| files.get(i).cloned().unwrap_or_else(|| "new bot".into()));
     let mut sources = Vec::new();
     for (i, path) in paths.iter().enumerate() {
         let source = if files.get(i).is_some() {

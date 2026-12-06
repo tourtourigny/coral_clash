@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=${1:-supabase/migrations/20261110010000_coral_default_bots.sql}
-bots=("Drifter:bots/level1_drifter.py" "Brute:bots/level2_brute.py" "Pearl Diver:bots/basic_pearl_diver.py")
+bots=("Drifter:bots/drifter.py" "Brute:bots/brute.py" "Pearl Diver:bots/pearl_diver.py")
 
 {
 cat <<'SQL'

@@ -1,4 +1,4 @@
-//! Measures how clearly skill shows: the level 3 bot (Blocker) against weaker, equal-but-careless
+//! Measures how clearly skill shows: the Blocker against weaker, equal-but-careless
 //! and stronger bots, in two-player games (one colour each, opposite corners) on several board
 //! sizes and in the four-player game.
 //!
@@ -14,10 +14,10 @@
 use coral_rules::{GameState, Move, PLAYERS, PlayerId, Rules, RulesConfig};
 use coral_script::{BotScript, Seat, seats_for};
 
-const DRIFTER: &str = include_str!("../../../bots/level1_drifter.py");
-const BRUTE: &str = include_str!("../../../bots/level2_brute.py");
-const BLOCKER: &str = include_str!("../../../bots/level3_blocker.py");
-const STRATEGIST: &str = include_str!("../../../bots/level5_strategist.py");
+const DRIFTER: &str = include_str!("../../../bots/drifter.py");
+const BRUTE: &str = include_str!("../../../bots/brute.py");
+const BLOCKER: &str = include_str!("../../../bots/blocker.py");
+const GROWER: &str = include_str!("../../../bots/grower.py");
 
 struct Rng(u64);
 
@@ -182,30 +182,30 @@ fn main() {
 
     let opponents: [(&str, Player); 4] = [
         (
-            "lvl3 vs lvl1",
+            "Blocker vs Drifter",
             Player {
                 source: DRIFTER,
                 skips_half: false,
             },
         ),
         (
-            "lvl3 vs lvl2",
+            "Blocker vs Brute",
             Player {
                 source: BRUTE,
                 skips_half: false,
             },
         ),
         (
-            "lvl3 vs lvl3 half",
+            "Blocker vs Blocker half",
             Player {
                 source: BLOCKER,
                 skips_half: true,
             },
         ),
         (
-            "lvl3 vs lvl5",
+            "Blocker vs Grower",
             Player {
-                source: STRATEGIST,
+                source: GROWER,
                 skips_half: false,
             },
         ),
@@ -250,11 +250,11 @@ fn main() {
                 "{:<18} {:>6} {:>13} {:>13} {:>14} {:>8} {:>13}",
                 "matchup",
                 "games",
-                "lvl3 (sd)",
+                "Blocker (sd)",
                 "opponent (sd)",
                 "gap (sd)",
-                "lvl3 win",
-                "max lvl3/opp"
+                "Blocker win",
+                "max Blocker/opp"
             );
             last.clone_from(label);
         }

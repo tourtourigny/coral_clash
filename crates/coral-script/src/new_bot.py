@@ -1,11 +1,9 @@
-# Starter bot. decide(state) is called on each of your turns and returns one of
-# legal_moves(state), or PASS.
+# A new bot. The game calls decide(state) on each of your turns, and it returns
+# one of the moves in legal_moves(state).
 #
-# Game functions:  board(state)  legal_moves(state, seat=None)  scores(state)
-#                  apply(state, move)  growth_cells(state, seat=None)
-# State:           state.me, state.turn, state.turn_number, state.players (name, color,
-#                  score, remaining), state.memory (a dict kept between your turns)
-# Constants:       PIECES (every piece by name), PASS
+# This one places its biggest piece where it leaves the most room to grow.
+# "How to write a bot" explains every function, and the bots folder in the
+# game's Files has more example bots you can copy from.
 
 NAME = "Starter Reef"
 COLOR = "#ff7f50"

@@ -33,7 +33,7 @@ early=$("${psql[@]}" -At -c "select string_agg(b.name, ',' order by b.name) from
 "${psql[@]}" -f access_rules.sql | tail -3
 
 # The originals in the database are exactly the files in bots/, and the migration is up to date.
-for entry in "Drifter:level1_drifter" "Brute:level2_brute" "Pearl Diver:basic_pearl_diver"; do
+for entry in "Drifter:drifter" "Brute:brute" "Pearl Diver:pearl_diver"; do
     "${psql[@]}" -At -c "select code from private.coral_default_bots where name = '${entry%%:*}'" \
         | diff - <(cat "../../bots/${entry#*:}.py"; echo) >/dev/null \
         || { echo "the ${entry%%:*} original differs from bots/${entry#*:}.py" >&2; exit 1; }

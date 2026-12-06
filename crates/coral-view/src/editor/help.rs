@@ -1,5 +1,6 @@
 //! The bot guide of the editor ("How to write a bot"): a first bot, the rules, the pieces, moves,
-//! the board, debugging with print, ways to build a better bot, and every function and value.
+//! the board, debugging with print, ways to build a better bot, the example bots, and every
+//! function and value.
 //! The example outputs are what the game really prints.
 
 use bevy::prelude::*;
@@ -172,7 +173,8 @@ const PAGES: &[Block] = &[
         "",
         "Try a move with apply(state, m) and look at the game it leaves: how much room you keep \
          to grow (growth_cells), how much room the others lose, which of your pieces still fit \
-         (placeable_pieces). apply is fast, so you can try every move.",
+         (placeable_pieces). apply is fast, so you can try every move. The Grower and the \
+         Blocker work like this.",
     ),
     Code(
         "def decide(state):\n    def value(m):\n        after = apply(state, m)\n        \
@@ -184,13 +186,22 @@ const PAGES: &[Block] = &[
         "4. Simulate",
         "",
         "For a few good moves, play the rest of the game many times with playout and keep the \
-         move with the best average final score.",
+         move with the best average final score. This is the Monte Carlo bot.",
     ),
     Code(
         "def decide(state):\n    moves = sorted(legal_moves(state), key=lambda m: -m.points)[:6]\n    \
          def average(m):\n        after = apply(state, m)\n        \
          return sum([playout(after)[state.me] for _ in range(20)]) / 20\n    \
          return max(moves, key=average)",
+    ),
+    Heading("Example bots"),
+    Paragraph(
+        "Six example bots come with the game: Drifter, Brute, Pearl Diver, Grower, Blocker and \
+         Monte Carlo. Their code, with explanations, is in the bots folder of the game's Files: \
+         on the game's Arcade page, press Files just above the description. Copy anything you \
+         like into your own bot, then try them against each other to find the best one to \
+         start from. The Drifter, Brute and Pearl Diver are in the bot list: they are the bots \
+         your team has to beat.",
     ),
     Heading("Functions"),
     Paragraph(

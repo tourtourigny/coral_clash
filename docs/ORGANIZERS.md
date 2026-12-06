@@ -23,12 +23,15 @@ The game uses the same free Supabase project as the Aqua game; its tables all st
    select public.coral_new_join_code('<team id>');         -- replaces a leaked code
    ```
 
-Every team starts with its own copy of the three basic bots (Drifter, Brute and Pearl Diver) as
+Every team starts with its own copy of the three bots it has to beat (Drifter, Brute and Pearl Diver) as
 team bots at version 1, shown as saved by "Coral Clash". Teams change their copies freely; the
 originals and other teams' copies stay as they are. Teams created before the second file ran get
 their copies when it runs. After changing one of those bots in `bots/`, run
 `supabase/generate_default_bots.sh` and apply the regenerated file again: teams created from then
 on get the new code, and existing copies are left alone.
+
+The December 2026 update added explanations to those three bots. To give teams created from now
+on the explained versions, run `20261110010000_coral_default_bots.sql` again in the SQL Editor.
 
 Players can only see and change their own team's bots; nobody can create teams or change saved
 versions from the game. `supabase/tests/run.sh` checks these rules on a throwaway database in

@@ -16,7 +16,7 @@ use coral_view::{
     TeamField,
 };
 
-const DRIFTER: &str = include_str!("../../../../bots/level1_drifter.py");
+const DRIFTER: &str = include_str!("../../../../bots/drifter.py");
 
 pub fn app() -> App {
     let rules = Rules::new(RulesConfig::default());
@@ -44,12 +44,7 @@ pub fn app() -> App {
     .insert_resource(Replay::new(rules, seats, turns))
     .insert_resource(BotLibrary::new(
         Vec::new(),
-        [
-            "level1_drifter",
-            "level1_drifter",
-            "level1_drifter",
-            "level1_drifter",
-        ],
+        ["drifter", "drifter", "drifter", "drifter"],
     ))
     .add_plugins((CoralViewPlugin, BotEditorPlugin));
     for _ in 0..3 {
