@@ -57,7 +57,7 @@ fn two_teammates_share_bots_without_overwriting_each_other() {
         assert_eq!(drifter.saved_by_name.as_deref(), Some("Coral Clash"));
         assert_eq!(
             drifter.code.as_deref(),
-            Some(include_str!("../../../bots/level1_drifter.py"))
+            Some(include_str!("../../../bots/drifter.py"))
         );
         let reefer = &bots[3];
         assert_eq!(reefer.version_id, Some(created.version_id));

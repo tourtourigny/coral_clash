@@ -15,10 +15,10 @@ use coral_view::{
 };
 
 const DEFAULT_BOTS: [&str; PLAYERS] = [
-    "bots/level1_drifter.py",
-    "bots/level2_brute.py",
-    "bots/basic_pearl_diver.py",
-    "bots/level2_brute.py",
+    "bots/drifter.py",
+    "bots/brute.py",
+    "bots/pearl_diver.py",
+    "bots/brute.py",
 ];
 
 struct Options {

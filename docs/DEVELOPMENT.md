@@ -94,7 +94,7 @@ and every move has `points` (its cells plus any pearl bonus) next to `size`.
 | `crates/coral-online` | Teams and saved bots in Supabase: anonymous sign-in, join codes, versions with conflict checks. |
 | `supabase/` | The database schema and access rules, with tests that run them in Docker. |
 | `src/main.rs` | The viewer: plays a game or a mini tournament between four bots and shows it. |
-| `bots/` | Example bots: `starter.py` (the template) and a ladder of five skill levels. |
+| `bots/` | Six example bots for participants, explained for beginners. |
 
 ## Plan
 
@@ -103,7 +103,7 @@ and every move has `points` (its cells plus any pearl bonus) next to `size`.
 2. **Python bots** (done): each bot is a Python file run in the Monty sandbox (as in the Aqua game). It
    sets `NAME` and `COLOR`, and `decide(state)` returns a move. Bots can call `board(state)`,
    `legal_moves(state)`, `scores(state)` and `apply(state, move)` to look ahead.
-3. **Example bots and a tournament runner** (done): a ladder from random to look-ahead search.
+3. **Example bots and a tournament runner** (done): six bots, from random to Monte Carlo.
 4. **View** (Bevy, done): the reef bed under water with coral pieces in each bot's colour, and on each
    side of the board that bot's name, score and remaining pieces. Step, play, pause and speed
    controls, and a final scoreboard.
@@ -203,56 +203,44 @@ scripting, which took a cold build from 398 to 700 seconds and the download from
 
 ## Example bots
 
-### Basic bots
-
-Three one-line strategies, the simplest baselines to beat. Each picks at random among the moves
-that tie for its choice:
+`bots/` holds six example bots for participants, with no difficulty levels: they are meant to be
+tried against each other. Each file explains its idea for beginners and lists changes to try.
+The Drifter, Brute and Pearl Diver are the bots teams have to beat: they are the editor's example
+bots and every team starts with a copy of them.
 
 | Bot | Plays |
 | --- | --- |
-| `level1_drifter.py` (Drifter) | Any legal move. |
-| `level2_brute.py` (Brute) | The move covering the most cells, ignoring pearls. |
-| `basic_pearl_diver.py` (Pearl Diver) | The move scoring the most points: cells plus pearls. |
+| `drifter.py` (Drifter) | Any legal move. |
+| `brute.py` (Brute) | The move covering the most cells, ignoring pearls. |
+| `pearl_diver.py` (Pearl Diver) | The move scoring the most points: cells plus pearls. |
+| `grower.py` (Grower) | Its biggest piece, where it leaves the most room to grow. |
+| `blocker.py` (Blocker) | Weighs cells covered, its own room to grow and the room it takes from others. |
+| `monte_carlo.py` (Monte Carlo) | Plays each shortlisted move out 25 times with `playout` and keeps the best average result. |
 
-On the 14-wide XL garden, each against three copies of another, over every seating (720 games each):
+The code a new bot starts from in the editor is `crates/coral-script/src/new_bot.py`.
+
+On the 15 garden, each bot against three copies of another, over every seating (24 games each):
+
+| Bot | Against three | Average | Theirs |
+| --- | --- | --- | --- |
+| Brute | Drifters | 41.5 | 28.0 |
+| Blocker | Brutes | 41.0 | 33.0 |
+| Grower | Brutes | 40.8 | 33.3 |
+| Grower | Blockers | 37.0 | 39.3 |
+| Pearl Diver | Blockers | 36.9 | 36.8 |
+| Pearl Diver | Growers | 35.2 | 36.7 |
+| Monte Carlo | Pearl Divers | 41.0 | 33.8 |
+
+The Blocker and the Grower were tuned on the plain reef and ignore pearls; on the garden they are
+about as strong as the Pearl Diver.
+
+On the 14-wide XL garden (720 games each):
 
 | Bot | vs three Drifters | vs three Brutes | vs three Pearl Divers |
 | --- | --- | --- | --- |
 | Drifter | | 22.5 vs 32.4 | 18.6 vs 35.6 |
 | Brute | 36.0 vs 25.2 | | 26.9 vs 34.0 |
 | Pearl Diver | 47.6 vs 22.9 | 40.5 vs 28.8 | |
-
-Counting pearls is worth about 11 points a game over plain greed. In a table with one of each and a
-Blocker (480 games), the Pearl Diver averages 41.4, ahead of the Blocker (35.2), the Brute (29.0)
-and the Drifter (19.9): the Blocker was tuned on the plain reef and does not look at pearls.
-
-### The skill ladder
-
-Five bots of increasing skill, each a short file to read and copy from. Each level beats three
-copies of the level below over every seating on the plain 12-wide reef they were tuned on (a test
-checks this):
-
-| Bot | Plays | Average vs three of the level below |
-| --- | --- | --- |
-| `level1_drifter.py` | Any legal move. | |
-| `level2_brute.py` | Its biggest piece that fits, anywhere. | 24.8 vs 17.5 |
-| `level3_blocker.py` | Weighs cells covered, its own room to grow and the room it takes from others. | 23.2 vs 20.4 |
-| `level4_grower.py` | Biggest piece first, placed where it leaves the most room to grow. | 26.3 vs 22.4 |
-| `level5_strategist.py` | Grower that looks ahead: lets the next three players answer, then counts its room. | 25.5 vs 22.4 |
-
-Three more bots try other ways of thinking rather than more of the same greed:
-
-| Bot | Idea | vs three Blockers | vs three Drifters |
-| --- | --- | --- | --- |
-| `alt_montecarlo.py` (Tidecaster) | Monte Carlo: plays each shortlisted move out 25 times with `playout` and keeps the best average result. | +2.1 | +13.8 |
-| `alt_paranoid.py` (Urchin) | Paranoid lookahead: lets the next three players make the reply that hurts it most, then judges what is left. | +0.6 | +12.4 |
-| `alt_territory.py` (Cartographer) | Territory: counts the open water it reaches before anyone else. | +3.0 | +11.3 |
-
-Each has knobs to explore at the top of its file (candidates, playouts, policy, weights). The
-Monte Carlo bot gains from 10 to 25 playouts per move, then levels off.
-
-Blocking ranks below growing: in a four-player game, cutting off one opponent also helps the other
-two. Looking ahead at how the others will answer is what lifts the Strategist above the Grower.
 
 ## Mini tournaments
 
@@ -264,7 +252,7 @@ each other in the ranking is shown instead, and failing that the closest game, l
 
 ```bash
 cargo run --release -p coral-script --example tournament -- [--rounds N] [--seed S] [--width W | --garden] \
-    bots/level2_brute.py bots/level3_blocker.py bots/level4_grower.py bots/level5_strategist.py
+    bots/brute.py bots/blocker.py bots/grower.py bots/monte_carlo.py
 ```
 
 The 15 garden is used unless `--width W` (a plain reef that wide), `--garden` (13 wide) or
@@ -317,8 +305,8 @@ cargo run --release -p coral-rules --example skill -- 20      # mixed-skill line
 `balance` plays random and greedy bots on 12, 13 and 14-wide boards with each start layout, with
 four equal bots, with one seat never playing, and with one seat skipping half its turns.
 
-`gap` (in `coral-script`) compares how clearly skill shows: the level 3 bot against levels 1, 2,
-a level 3 that skips half its turns, and level 5, in four-player games and in two-player games
+`gap` (in `coral-script`) compares how clearly skill shows: the Blocker against the Drifter, the
+Brute, a Blocker that skips half its turns and the Grower, in four-player games and in two-player games
 (`RulesConfig::two_player(width)`: one colour each, opposite ends of a diagonal) on 12, 11 and
 10-wide reefs:
 

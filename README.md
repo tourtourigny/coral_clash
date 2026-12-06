@@ -159,7 +159,7 @@ That turn counts as a pass. Fix the line and press **Play match** again.
    Brute) or the most points with pearls (`m.points`, the Pearl Diver).
 3. **Look ahead:** try a move with `apply(state, m)` and look at the game it leaves: how much room
    you keep to grow (`growth_cells`), how much room the others lose, which of your pieces still
-   fit (`placeable_pieces`).
+   fit (`placeable_pieces`). The Grower and the Blocker work like this.
 
    ```python
    def decide(state):
@@ -171,10 +171,25 @@ That turn counts as a pass. Fix the line and press **Play match** again.
    ```
 
 4. **Simulate:** for a few good moves, play the rest of the game many times with `playout` and keep
-   the move with the best average final score.
+   the move with the best average final score. This is the Monte Carlo bot.
 
-The bots in [`bots/`](bots) go from level 1 (random) to level 5 (thinks about the other players'
-answers). Read them for ideas.
+## Example bots
+
+Six example bots come with the game. Their code is in **Files** (the button just above this
+README), in the `bots` folder. Every file explains how its bot thinks and gives ideas to try. You
+can copy from them freely.
+
+| File | Bot | Its idea |
+| --- | --- | --- |
+| [`drifter.py`](bots/drifter.py) | Drifter | Any move, at random. |
+| [`brute.py`](bots/brute.py) | Brute | The biggest piece that fits. |
+| [`pearl_diver.py`](bots/pearl_diver.py) | Pearl Diver | The move with the most points now, pearls included. |
+| [`grower.py`](bots/grower.py) | Grower | The biggest piece, where it leaves the most room to grow. |
+| [`blocker.py`](bots/blocker.py) | Blocker | Size, plus room to grow, minus the others' room. |
+| [`monte_carlo.py`](bots/monte_carlo.py) | Monte Carlo | Plays the rest of the game many times to test each move. |
+
+Which one is the best place to start? Try them against each other and find out. The Drifter, Brute
+and Pearl Diver are already in the editor's bot list: they are the bots your team has to beat.
 
 ## Functions
 

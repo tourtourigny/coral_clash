@@ -202,7 +202,7 @@ fn a_teammates_save_does_not_touch_local_edits() {
 #[test]
 fn an_example_bot_is_saved_as_a_new_team_bot() {
     let mut app = joined();
-    press(&mut app, "basic_pearl_diver");
+    press(&mut app, "pearl_diver");
     type_field(&mut app, TeamField::BotName, "my bot");
     press(&mut app, "Rename");
     press(&mut app, "Save as team bot");
@@ -339,11 +339,7 @@ fn leaving_removes_the_team_bots() {
     );
     assert!(!has_button(&mut app, "reefer v3"));
     assert!(texts(&mut app).iter().any(|t| t == "You left Anemones."));
-    assert!(
-        texts(&mut app)
-            .iter()
-            .any(|t| t == "Editing level1_drifter.py")
-    );
+    assert!(texts(&mut app).iter().any(|t| t == "Editing drifter.py"));
 }
 
 /// Answers the history request for reefer with two versions whose database ids (4712, 4719)
@@ -487,7 +483,7 @@ fn a_pasted_team_code_joins_even_with_words_and_a_line_break_around_it() {
 fn pasted_code_keeps_its_lines_in_the_editor() {
     let mut app = app();
     press(&mut app, "Bot editor (E)");
-    press(&mut app, "level1_drifter");
+    press(&mut app, "drifter");
     type_code(&mut app, "");
     paste(&mut app, None, "def decide(state):\r\n    return PASS\r\n");
     assert_eq!(

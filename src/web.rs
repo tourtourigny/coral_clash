@@ -6,12 +6,7 @@ use coral_rules::{PLAYERS, PlayerId, Rules, RulesConfig};
 use coral_script::{BotScript, play_game, seats_for};
 use coral_view::{BotEditorPlugin, BotLibrary, CoralViewPlugin, Replay, SupabasePlugin};
 
-const SEATS: [&str; PLAYERS] = [
-    "level1_drifter",
-    "level2_brute",
-    "basic_pearl_diver",
-    "level2_brute",
-];
+const SEATS: [&str; PLAYERS] = ["drifter", "brute", "pearl_diver", "brute"];
 
 /// The game shown when the page opens: the four seated bots on the standard reef.
 fn first_game(library: &BotLibrary) -> Replay {

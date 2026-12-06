@@ -5,8 +5,8 @@ use coral_script::{
     BotScript, Decision, SEAT_COLORS, ScriptErrorKind, ScriptLimits, Seat, play_game, seats_for,
 };
 
-const STARTER: &str = include_str!("../../../bots/starter.py");
-const RANDOM: &str = include_str!("../../../bots/level1_drifter.py");
+const STARTER: &str = coral_script::NEW_BOT;
+const RANDOM: &str = include_str!("../../../bots/drifter.py");
 
 fn rules() -> Rules {
     Rules::new(RulesConfig::plain())
@@ -278,7 +278,7 @@ fn playouts_are_capped_per_turn() {
 #[test]
 fn a_monte_carlo_bot_replays_identically_from_its_seed() {
     let rules = rules();
-    let source = include_str!("../../../bots/alt_montecarlo.py");
+    let source = include_str!("../../../bots/monte_carlo.py");
     let play = || {
         let mut bots = [source, STARTER, source, STARTER].map(|s| bot(&rules, s));
         play_game(&rules, &mut bots).0

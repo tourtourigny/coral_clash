@@ -54,6 +54,9 @@ const HOST_FUNCTIONS: [&str; 9] = [
 ];
 const MAX_NAME_CHARS: usize = 24;
 /// Default coral colours by seat, used when a bot does not choose one.
+/// The code a new bot starts from.
+pub const NEW_BOT: &str = include_str!("new_bot.py");
+
 pub const SEAT_COLORS: [[u8; 3]; PLAYERS] = [
     [255, 127, 80],
     [64, 196, 255],

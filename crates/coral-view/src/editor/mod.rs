@@ -50,22 +50,16 @@ const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
 
 /// The bots every player starts with: random, greedy on cells, and greedy on points.
 pub const EXAMPLE_BOTS: [(&str, &str); 3] = [
+    ("drifter", include_str!("../../../../bots/drifter.py")),
+    ("brute", include_str!("../../../../bots/brute.py")),
     (
-        "level1_drifter",
-        include_str!("../../../../bots/level1_drifter.py"),
-    ),
-    (
-        "level2_brute",
-        include_str!("../../../../bots/level2_brute.py"),
-    ),
-    (
-        "basic_pearl_diver",
-        include_str!("../../../../bots/basic_pearl_diver.py"),
+        "pearl_diver",
+        include_str!("../../../../bots/pearl_diver.py"),
     ),
 ];
 
 /// The code a new bot starts from.
-const NEW_BOT_TEMPLATE: &str = include_str!("../../../../bots/starter.py");
+const NEW_BOT_TEMPLATE: &str = coral_script::NEW_BOT;
 
 /// A cursor and selection that show up on the editor's dark backgrounds.
 fn cursor_style() -> TextCursorStyle {
@@ -310,12 +304,7 @@ impl Plugin for BotEditorPlugin {
         if !app.world().contains_resource::<BotLibrary>() {
             app.insert_resource(BotLibrary::new(
                 Vec::new(),
-                [
-                    "level1_drifter",
-                    "level2_brute",
-                    "basic_pearl_diver",
-                    "level2_brute",
-                ],
+                ["drifter", "brute", "pearl_diver", "brute"],
             ));
         }
         let open = app

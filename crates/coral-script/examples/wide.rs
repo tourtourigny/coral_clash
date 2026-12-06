@@ -10,13 +10,10 @@ use coral_rules::{PLAYERS, PlayerId, Rules, RulesConfig, StartLayout, mirrored};
 use coral_script::run_tournament;
 
 const BOTS: [(&str, &str); PLAYERS] = [
-    ("Drifter", include_str!("../../../bots/level1_drifter.py")),
-    ("Brute", include_str!("../../../bots/level2_brute.py")),
-    (
-        "Pearl Diver",
-        include_str!("../../../bots/basic_pearl_diver.py"),
-    ),
-    ("Brute", include_str!("../../../bots/level2_brute.py")),
+    ("Drifter", include_str!("../../../bots/drifter.py")),
+    ("Brute", include_str!("../../../bots/brute.py")),
+    ("Pearl Diver", include_str!("../../../bots/pearl_diver.py")),
+    ("Brute", include_str!("../../../bots/brute.py")),
 ];
 
 fn wide(rocks: &[(i8, i8)], pearls: &[(i8, i8)]) -> RulesConfig {

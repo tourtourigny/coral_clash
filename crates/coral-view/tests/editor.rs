@@ -15,7 +15,7 @@ fn a_typed_bot_plays_the_next_match() {
     press(&mut app, "Bot editor (E)");
     assert_eq!(app.world().resource::<SidePanel>().width, 600.0);
 
-    press(&mut app, "basic_pearl_diver");
+    press(&mut app, "pearl_diver");
     type_code(
         &mut app,
         "import random\nNAME = \"Typed Bot\"\nCOLOR = \"#ffffff\"\n\ndef decide(state):\n    return random.choice(legal_moves(state))\n",
@@ -32,18 +32,14 @@ fn a_typed_bot_plays_the_next_match() {
         3,
         "{names:?}"
     );
-    assert!(
-        texts(&mut app)
-            .iter()
-            .any(|t| t.contains("basic_pearl_diver *"))
-    );
+    assert!(texts(&mut app).iter().any(|t| t.contains("pearl_diver *")));
 }
 
 #[test]
 fn a_broken_bot_reports_its_error_and_keeps_the_last_game() {
     let mut app = app();
     press(&mut app, "Bot editor (E)");
-    press(&mut app, "level1_drifter");
+    press(&mut app, "drifter");
     type_code(&mut app, "def decide(state)\n    return PASS\n");
     press(&mut app, "N");
     let before = app.world().resource::<Replay>().id;
@@ -53,9 +49,7 @@ fn a_broken_bot_reports_its_error_and_keeps_the_last_game() {
     assert_eq!(app.world().resource::<Replay>().id, before);
     let shown = texts(&mut app);
     assert!(
-        shown
-            .iter()
-            .any(|t| t.starts_with("level1_drifter (player N)")),
+        shown.iter().any(|t| t.starts_with("drifter (player N)")),
         "{shown:?}"
     );
 }
@@ -64,7 +58,7 @@ fn a_broken_bot_reports_its_error_and_keeps_the_last_game() {
 fn new_lines_keep_python_indentation() {
     let mut app = app();
     press(&mut app, "Bot editor (E)");
-    press(&mut app, "basic_pearl_diver");
+    press(&mut app, "pearl_diver");
     type_code(&mut app, "def decide(state):");
     let world = app.world_mut();
     let mut editors = world.query_filtered::<Entity, With<coral_view::CodeEditor>>();
@@ -95,13 +89,13 @@ fn new_bots_start_from_the_template_and_clones_copy_the_edits() {
     assert!(common::has_button(&mut app, "my_bot"));
     assert!(common::editor_text(&mut app).contains("def decide"));
 
-    press(&mut app, "level2_brute");
+    press(&mut app, "brute");
     type_code(&mut app, "edited brute");
     press(&mut app, "Clone");
-    assert!(common::has_button(&mut app, "level2_brute_copy"));
+    assert!(common::has_button(&mut app, "brute_copy"));
     assert_eq!(common::editor_text(&mut app), "edited brute");
     press(&mut app, "Clone");
-    assert!(common::has_button(&mut app, "level2_brute_copy_copy"));
+    assert!(common::has_button(&mut app, "brute_copy_copy"));
 }
 
 #[test]
@@ -118,22 +112,22 @@ fn bots_are_renamed_from_the_bot_name_box() {
             .any(|t| t == "Editing coral queen.py")
     );
 
-    common::type_field(&mut app, TeamField::BotName, "level1_drifter");
+    common::type_field(&mut app, TeamField::BotName, "drifter");
     press(&mut app, "Rename");
     assert!(
         texts(&mut app)
             .iter()
-            .any(|t| t == "A bot is already called level1_drifter.")
+            .any(|t| t == "A bot is already called drifter.")
     );
 
-    press(&mut app, "level2_brute");
+    press(&mut app, "brute");
     let world = app.world_mut();
     let mut fields = world.query::<(&EditableText, &TeamField)>();
     let shown = fields
         .iter(world)
         .find(|(_, f)| **f == TeamField::BotName)
         .map(|(t, _)| t.editor().raw_text().to_string());
-    assert_eq!(shown.as_deref(), Some("level2_brute"));
+    assert_eq!(shown.as_deref(), Some("brute"));
 }
 
 #[test]
@@ -219,7 +213,7 @@ fn bot_buttons_survive_replay_frames() {
             .find(|(_, children)| {
                 children
                     .iter()
-                    .any(|c| texts.get(world, c).is_ok_and(|t| t.0 == "level2_brute"))
+                    .any(|c| texts.get(world, c).is_ok_and(|t| t.0 == "brute"))
             })
             .map(|(e, _)| e)
     };
@@ -261,7 +255,7 @@ fn console_text(app: &mut App) -> String {
 fn the_console_shows_everything_the_bot_printed_on_the_turn_shown() {
     let mut app = app();
     press(&mut app, "Bot editor (E)");
-    press(&mut app, "level1_drifter");
+    press(&mut app, "drifter");
     type_code(
         &mut app,
         "import random\n\ndef decide(state):\n    print('turn', state.turn_number)\n    \
