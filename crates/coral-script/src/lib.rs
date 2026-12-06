@@ -500,7 +500,7 @@ impl<'a> Host<'a> {
             "_scores" => values::scores(rules, state).into(),
             "_legal_moves" => match seat {
                 Some(seat) => values::moves(rules, &rules.legal_moves_for(state, seat)).into(),
-                None => error(ExcType::ValueError, "seat must be 0, 1, 2 or 3"),
+                None => error(ExcType::ValueError, "player must be 0, 1, 2 or 3"),
             },
             "_placeable" => match seat {
                 Some(seat) => MontyObject::list(
@@ -510,11 +510,11 @@ impl<'a> Host<'a> {
                         .map(|i| MontyObject::string(rules.pieces[i].name.clone())),
                 )
                 .into(),
-                None => error(ExcType::ValueError, "seat must be 0, 1, 2 or 3"),
+                None => error(ExcType::ValueError, "player must be 0, 1, 2 or 3"),
             },
             "_growth" => match seat {
                 Some(seat) => values::cells(&rules.growth_cells(state, seat)).into(),
-                None => error(ExcType::ValueError, "seat must be 0, 1, 2 or 3"),
+                None => error(ExcType::ValueError, "player must be 0, 1, 2 or 3"),
             },
             "_apply" => {
                 if self.states.len() >= limits.max_states {

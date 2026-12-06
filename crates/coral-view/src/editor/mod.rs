@@ -2,7 +2,10 @@
 //! match runner that puts any four bots on the reef. Players who join a team also see the team's
 //! bots and save their work for the team (see [`team`]).
 
+mod code_view;
+mod console;
 mod help;
+mod paste;
 mod scroll;
 mod team;
 
@@ -20,6 +23,7 @@ use coral_script::{BotScript, play_game, seats_for};
 use crate::online::Online;
 use crate::replay::{Replay, SidePanel, ViewInput, tournament_replay};
 use crate::scene::color_of;
+pub use paste::PastedText;
 use team::{InputField, InputValues, TeamState};
 pub use team::{InputField as TeamField, TeamCopy};
 
@@ -37,6 +41,11 @@ const SAVE_HOVER: Color = Color::srgb(0.22, 0.68, 0.38);
 const SEPARATOR: Color = Color::srgba(0.55, 0.7, 0.8, 0.25);
 const DIM: Color = Color::srgb(0.55, 0.7, 0.8);
 const ERROR: Color = Color::srgb(1.0, 0.55, 0.5);
+const HELP: Color = Color::srgb(0.85, 0.36, 0.33);
+const HELP_HOVER: Color = Color::srgb(0.95, 0.46, 0.4);
+const WARNING: Color = Color::srgb(0.78, 0.36, 0.1);
+const WARNING_HOVER: Color = Color::srgb(0.9, 0.46, 0.16);
+const WARNING_TEXT: Color = Color::srgb(1.0, 0.72, 0.45);
 const SEAT_LETTERS: [&str; PLAYERS] = ["N", "E", "S", "W"];
 
 /// The bots every player starts with: random, greedy on cells, and greedy on points.
@@ -62,7 +71,7 @@ const NEW_BOT_TEMPLATE: &str = include_str!("../../../../bots/starter.py");
 fn cursor_style() -> TextCursorStyle {
     TextCursorStyle {
         color: Color::srgb(0.95, 0.85, 0.4),
-        selection_color: Color::srgba(0.3, 0.55, 0.85, 0.6),
+        selection_color: Color::srgba(0.3, 0.55, 0.85, 0.45),
         unfocused_selection_color: Color::NONE,
         selected_text_color: None,
         ..default()
@@ -206,6 +215,8 @@ enum Action {
     History,
     CloseHistory,
     LoadVersion(i64),
+    ConfirmLoad,
+    CancelLoad,
     LoadTheirs,
     Overwrite,
     NewBot,
@@ -213,6 +224,7 @@ enum Action {
     Rename,
     Help,
     Tournament,
+    CopyConsole,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -281,18 +293,20 @@ struct BotList;
 struct SeatRow;
 
 #[derive(Component)]
-struct Status;
+pub(super) struct Status;
 
 #[derive(Component)]
 struct EditorTitle;
 
 #[derive(Component)]
-struct CodeEditor;
+pub struct CodeEditor;
 
 pub struct BotEditorPlugin;
 
 impl Plugin for BotEditorPlugin {
     fn build(&self, app: &mut App) {
+        paste::plugin(app);
+        console::plugin(app);
         if !app.world().contains_resource::<BotLibrary>() {
             app.insert_resource(BotLibrary::new(
                 Vec::new(),
@@ -315,7 +329,8 @@ impl Plugin for BotEditorPlugin {
         app.insert_resource(EditorState {
             open,
             selected,
-            status: "Edit a bot, seat it, then Play match. Edits last until you quit.".into(),
+            status: "Edit a bot, choose its player, then Play match. Edits last until you quit."
+                .into(),
             status_is_error: false,
             match_requested: None,
             help: false,
@@ -343,6 +358,7 @@ impl Plugin for BotEditorPlugin {
                 editor_keys,
                 route_input,
                 scroll::update_scroll_bars,
+                code_view::sync_code_view,
                 (show_panel, redraw).after(run_match),
             ),
         );
@@ -377,6 +393,26 @@ fn save_button(action: Action, text: impl Into<String>) -> impl Bundle {
             hover: SAVE_HOVER,
         },
         children![label(text, 16.0, Color::WHITE)],
+    )
+}
+
+/// An orange button, for an action that replaces someone's work.
+fn warning_button(action: Action, text: impl Into<String>) -> impl Bundle {
+    (
+        Button,
+        Hovered::default(),
+        action,
+        Node {
+            padding: UiRect::axes(px(9), px(5)),
+            border_radius: BorderRadius::all(px(5)),
+            ..default()
+        },
+        BackgroundColor(WARNING),
+        Palette {
+            idle: WARNING,
+            hover: WARNING_HOVER,
+        },
+        children![label(text, 13.0, Color::WHITE)],
     )
 }
 
@@ -459,8 +495,12 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                                 border_radius: BorderRadius::all(px(5)),
                                 ..default()
                             },
-                            BackgroundColor(BUTTON),
-                            children![(label("How to write a bot", 13.0, Color::WHITE), HelpLabel)],
+                            BackgroundColor(HELP),
+                            Palette {
+                                idle: HELP,
+                                hover: HELP_HOVER,
+                            },
+                            children![(label("How to write a bot", 14.0, Color::WHITE), HelpLabel)],
                         ));
                         buttons.spawn(button(Action::Close, "Close (E)", Color::WHITE));
                     });
@@ -497,7 +537,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                         flex_grow: 1.0,
                         min_height: px(0),
                         padding: UiRect {
-                            left: px(8),
+                            left: px(2),
                             right: px(16),
                             top: px(8),
                             bottom: px(8),
@@ -510,8 +550,9 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     CodePane,
                 ))
                 .with_children(|pane| {
-                    let code = pane
-                        .spawn((
+                    let code = code_view::spawn_code_area(
+                        pane,
+                        (
                             TextInput,
                             EditableText {
                                 allow_newlines: true,
@@ -522,7 +563,8 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                                 font_size: FontSize::Px(13.0),
                                 ..default()
                             },
-                            TextColor(Color::srgb(0.85, 0.93, 0.97)),
+                            TextColor(Color::NONE),
+                            TextLayout::no_wrap(),
                             cursor_style(),
                             Node {
                                 width: percent(100),
@@ -530,14 +572,14 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                                 ..default()
                             },
                             CodeEditor,
-                        ))
-                        .observe(scroll::on_wheel)
-                        .id();
+                        ),
+                    );
                     pane.spawn(scroll::scroll_bar(code)).with_children(|bar| {
                         bar.spawn(scroll::thumb()).observe(scroll::on_thumb_drag);
                     });
                 });
             help::spawn_help(panel);
+            console::spawn_console(panel);
             team::spawn_save_rows(panel);
             panel.spawn(separator());
             panel
@@ -547,7 +589,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                     ..default()
                 })
                 .with_children(|row| {
-                    row.spawn(label("Put this bot in seat", 13.0, DIM));
+                    row.spawn(label("Play as player", 13.0, DIM));
                     for (seat, letter) in SEAT_LETTERS.into_iter().enumerate() {
                         row.spawn(button(Action::Seat(seat), letter, Color::WHITE));
                     }
@@ -580,7 +622,6 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                         Color::WHITE,
                     ));
                 });
-            panel.spawn((label("", 13.0, DIM), Status));
         });
 }
 
@@ -711,9 +752,10 @@ fn apply(
         }
         Action::Tournament => {
             state.match_requested = Some(MatchKind::Tournament);
-            state.info("Playing 24 games, one for every seating of the four bots...");
+            state.info("Playing 24 games, one for every order of the four players...");
         }
         Action::Help => state.help = !state.help,
+        Action::CopyConsole => {}
         _ => {}
     }
 }
@@ -874,7 +916,7 @@ fn run_match(
             Err((entrant, error)) => {
                 let bot = &library.bots[library.seats[entrant]];
                 state.error(format!(
-                    "{} (seat {}): {error}",
+                    "{} (player {}): {error}",
                     bot.name, SEAT_LETTERS[entrant]
                 ));
             }
@@ -887,7 +929,7 @@ fn run_match(
         match BotScript::compile(&rules, &bot.source, seed * 10 + seat as u64) {
             Ok(script) => bots.push(script),
             Err(error) => {
-                state.status = format!("{} (seat {}): {error}", bot.name, SEAT_LETTERS[seat]);
+                state.status = format!("{} (player {}): {error}", bot.name, SEAT_LETTERS[seat]);
                 state.status_is_error = true;
                 return;
             }
@@ -1200,7 +1242,7 @@ fn redraw(
         text.0 = match &bot.team {
             Some(copy) => {
                 let version = copy
-                    .base
+                    .base_number
                     .map(|v| format!(" version {v}"))
                     .unwrap_or_default();
                 let newer = match (copy.latest > copy.base, &copy.latest_by) {

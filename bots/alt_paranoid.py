@@ -13,9 +13,9 @@ CANDIDATES = 8
 REPLIES = 12
 
 
-def capacity(state, seat):
+def capacity(state, player):
     total = 0
-    for name in placeable_pieces(state, seat):
+    for name in placeable_pieces(state, player):
         total += PIECES[name].size
     return total
 

@@ -109,6 +109,11 @@ begin
         = array['Alice', 'Dave', 'Alice'], 'history lists every save, oldest last';
     assert (select note from public.coral_bot_history((select bot_id from alice_bot))
             where saved_by_name = 'Dave') = 'faster', 'history keeps notes';
+    assert (select array_agg(version_number order by version_id)
+            from public.coral_bot_history((select bot_id from alice_bot)))
+        = array[1, 2, 3], 'each bot numbers its own versions from 1';
+    assert (select version_number from public.coral_team_bots((select id from public.coral_teams))
+            where name = 'reefer') = 3, 'team_bots gives the latest number';
     begin
         insert into public.coral_bot_versions (bot_id, code)
         values ((select bot_id from alice_bot), 'sneaky');

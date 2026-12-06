@@ -5,7 +5,7 @@ mod common;
 
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
-use bevy::text::{EditableText, TextEdit};
+use bevy::text::{EditableText, TextEdit, TextReadWriteMode};
 use common::{app, press, texts, type_code};
 use coral_view::{Replay, SidePanel, TeamField};
 
@@ -55,7 +55,7 @@ fn a_broken_bot_reports_its_error_and_keeps_the_last_game() {
     assert!(
         shown
             .iter()
-            .any(|t| t.starts_with("level1_drifter (seat N)")),
+            .any(|t| t.starts_with("level1_drifter (player N)")),
         "{shown:?}"
     );
 }
@@ -67,7 +67,7 @@ fn new_lines_keep_python_indentation() {
     press(&mut app, "basic_pearl_diver");
     type_code(&mut app, "def decide(state):");
     let world = app.world_mut();
-    let mut editors = world.query_filtered::<Entity, (With<EditableText>, Without<TeamField>)>();
+    let mut editors = world.query_filtered::<Entity, With<coral_view::CodeEditor>>();
     let editor = editors.single(world).unwrap();
     world
         .resource_mut::<InputFocus>()
@@ -144,8 +144,8 @@ fn every_text_box_has_a_visible_cursor_and_replays_start_at_normal_speed() {
     let styles: Vec<_> = boxes.iter(world).map(|(_, style)| style.copied()).collect();
     assert_eq!(
         styles.len(),
-        4,
-        "team code, your name, bot name and the code"
+        5,
+        "team code, your name, bot name, the code and the console"
     );
     assert!(
         styles
@@ -162,14 +162,16 @@ fn the_help_pages_open_and_close() {
     press(&mut app, "How to write a bot");
     assert!(common::has_button(&mut app, "Back to the code"));
     let shown = texts(&mut app);
-    for function in [
-        "legal_moves(state, seat=None)",
-        "apply(state, move)",
-        "playout(state, policy=\"biggest\")",
-    ] {
+    let prelude = include_str!("../../coral-script/src/prelude.py");
+    let functions = prelude
+        .lines()
+        .filter_map(|line| line.strip_prefix("def "))
+        .filter(|def| !def.starts_with('_'))
+        .map(|def| &def[..def.find('(').unwrap() + 1]);
+    for function in functions {
         assert!(
-            shown.iter().any(|t| t == function),
-            "{function} is documented"
+            shown.iter().any(|t| t.starts_with(function)),
+            "{function}...) is documented"
         );
     }
     press(&mut app, "Back to the code");
@@ -235,7 +237,7 @@ fn clicking_the_code_box_gives_it_keyboard_focus() {
     let mut app = app();
     press(&mut app, "Bot editor (E)");
     let world = app.world_mut();
-    let mut editors = world.query_filtered::<Entity, (With<EditableText>, Without<TeamField>)>();
+    let mut editors = world.query_filtered::<Entity, With<coral_view::CodeEditor>>();
     let editor = editors.single(world).unwrap();
     world.trigger(bevy::input_focus::AcquireFocus {
         focused_entity: editor,
@@ -243,4 +245,50 @@ fn clicking_the_code_box_gives_it_keyboard_focus() {
     });
     app.update();
     assert_eq!(app.world().resource::<InputFocus>().get(), Some(editor));
+}
+
+fn console_text(app: &mut App) -> String {
+    let world = app.world_mut();
+    let mut boxes = world.query::<(&EditableText, &TextReadWriteMode)>();
+    let (text, _) = boxes
+        .iter(world)
+        .find(|(_, mode)| **mode == TextReadWriteMode::ReadOnly)
+        .expect("the console");
+    text.editor().raw_text().to_string()
+}
+
+#[test]
+fn the_console_shows_everything_the_bot_printed_on_the_turn_shown() {
+    let mut app = app();
+    press(&mut app, "Bot editor (E)");
+    press(&mut app, "level1_drifter");
+    type_code(
+        &mut app,
+        "import random\n\ndef decide(state):\n    print('turn', state.turn_number)\n    \
+         print('moves', len(legal_moves(state)))\n    return random.choice(legal_moves(state))\n",
+    );
+    press(&mut app, "N");
+    press(&mut app, "Play match");
+    app.update();
+    {
+        let mut replay = app.world_mut().resource_mut::<Replay>();
+        replay.playing = false;
+        replay.cursor = 1;
+    }
+    app.update();
+    app.update();
+
+    let console = console_text(&mut app);
+    let mut lines = console.lines();
+    assert!(
+        lines
+            .next()
+            .is_some_and(|l| l.starts_with("Turn 1 of ") && l.ends_with("(player N):")),
+        "{console}"
+    );
+    assert_eq!(lines.next(), Some("turn 0"), "{console}");
+    assert!(
+        lines.next().is_some_and(|l| l.starts_with("moves ")),
+        "{console}"
+    );
 }

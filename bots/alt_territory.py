@@ -15,13 +15,13 @@ OPPONENT_WEIGHT = 0.5
 
 
 def territory(after):
-    """How many empty cells each seat reaches strictly before everyone else."""
+    """How many empty cells each player reaches strictly before everyone else."""
     grid = board(after)
     width = len(grid)
     best = {}
     owner = {}
-    for seat in range(4):
-        frontier = list(growth_cells(after, seat))
+    for player in range(4):
+        frontier = list(growth_cells(after, player))
         seen = {}
         for cell in frontier:
             seen[cell] = True
@@ -32,12 +32,12 @@ def territory(after):
                 distance = best.get(cell, 1000)
                 if steps < distance:
                     best[cell] = steps
-                    owner[cell] = seat
-                elif steps == distance and owner.get(cell) != seat:
+                    owner[cell] = player
+                elif steps == distance and owner.get(cell) != player:
                     owner[cell] = -1
                 x, y = cell
                 for (nx, ny) in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                    if 0 <= nx < width and 0 <= ny < width and grid[ny][nx] is None:
+                    if 0 <= nx < width and 0 <= ny < width and grid[ny][nx] in (None, -3):
                         if (nx, ny) not in seen:
                             seen[(nx, ny)] = True
                             next_frontier.append((nx, ny))
