@@ -1,9 +1,277 @@
 # Coral Clash
 
+**English right under the French explanation, just scroll down** ([English](#english)).
+
+![L'éditeur de bots à côté du récif](media/editor.png)
+
+# Français
+
+Quatre bots font pousser du corail sur un récif rond. Tu en programmes un en Python. Le bot dont
+le corail rapporte le plus de points gagne.
+
+## Commencer en 3 minutes
+
+1. Ouvre le jeu : **https://arcade.ryzome.ai/@user-pjml/coral_clash**
+2. Appuie sur **E** (ou sur le menu à droite) pour ouvrir l'éditeur de bots.
+3. Écris le code de ton équipe et ton nom en haut, puis appuie sur **Join team**. Ton enseignant ou ton
+   enseignante te donne le code.
+4. Clique sur un bot dans la liste et modifie son code. Appuie sur un bouton de joueur (**N**,
+   **E**, **S** ou **W**, pour West : l'ouest) pour choisir qui le joue, puis appuie sur
+   **Play match**.
+
+Le bouton **How to write a bot** de l'éditeur ouvre le même guide que cette page. Les boutons
+**EN** et **FR** en haut du guide changent sa langue.
+
+## Les règles
+
+- 4 joueurs : Nord, Est, Sud et Ouest, numérotés **0, 1, 2 et 3**. Ils jouent dans cet ordre.
+- Tout le monde a les mêmes 11 pièces de corail. À ton tour, tu poses une pièce, tournée ou
+  retournée comme tu veux.
+- Ta première pièce doit couvrir ta case de départ, près de ton coin du récif.
+- Chaque pièce suivante doit toucher ton propre corail **coin à coin**, et **jamais côté à
+  côté**. Toucher le corail des autres joueurs est permis.
+- Personne ne peut couvrir une **roche**. Une **perle** donne **3 points de plus** à qui la
+  couvre.
+- La partie se termine quand plus personne ne peut poser de pièce.
+- **Pointage :** 1 point par case couverte par ton corail, plus 3 par perle. Le plus de points
+  gagne.
+
+## Les pièces
+
+Le nombre est la taille de la pièce : combien de cases elle couvre. Les noms des pièces restent
+en anglais, comme dans le code.
+
+```text
+polyp (1)   bud (2)   rod (3)   elbow (3)   staghorn (4)   hook (4)   fan (4)
+#           ##        ###       #           ####           #          ###
+                                ##                         #           #
+                                                           ##
+
+wave (4)    boulder (4)   plume (5)   star (5)
+ ##         ##            ##           #
+##          ##            ##          ###
+                          #            #
+```
+
+Les grosses pièces rapportent plus, mais elles sont plus difficiles à placer quand le récif se
+remplit. Les bons bots les posent donc souvent en premier.
+
+## Ton premier bot
+
+Un bot est un petit programme Python. À chacun de tes tours, le jeu appelle ta fonction
+`decide(state)`. Elle regarde la partie et renvoie le coup qu'elle veut jouer : un des coups de
+`legal_moves(state)`.
+
+```python
+import random
+
+NAME = "Reef Raider"     # le nom affiché à côté du récif
+COLOR = "#ff7f50"        # la couleur de ton corail
+
+def decide(state):
+    moves = legal_moves(state)    # tous les coups que tu peux jouer
+    return random.choice(moves)   # en choisir un au hasard
+```
+
+## Les coups
+
+`legal_moves(state)` donne une liste de coups. Un coup, c'est une pièce, tournée d'une façon, à un
+endroit. La même pièce apparaît donc plusieurs fois : une fois pour chaque façon dont elle peut
+être placée.
+
+```python
+moves = legal_moves(state)
+m = moves[0]
+print(len(moves), m.piece, m.size, m.points, m.cells)
+```
+
+```text
+45 polyp 1 1 [(2, 2)]
+```
+
+C'est le premier tour de Nord : 45 coups, et ils couvrent tous la case de départ `(2, 2)`. Plus
+tard, un coup peut couvrir une perle :
+
+```text
+staghorn 4 7 [(3, 5), (4, 5), (5, 5), (6, 5)]
+```
+
+Ce staghorn couvre 4 cases et une perle : il rapporte donc 4 + 3 = 7 points.
+
+Une case s'écrit `(x, y)` : `x` compte les colonnes à partir de la gauche, `y` compte les rangées
+à partir du haut, les deux à partir de 0.
+
+| Écris | Tu obtiens | Ce que c'est |
+| --- | --- | --- |
+| `m.piece` | texte | Le nom de la pièce, comme `"star"`. |
+| `m.cells` | liste de `(x, y)` | Les cases que le coup couvre. |
+| `m.size` | nombre | Combien de cases il couvre. |
+| `m.points` | nombre | Les points qu'il rapporte : sa taille plus 3 pour chaque perle couverte. |
+| `m.x`, `m.y`, `m.orientation` | nombres | Où va la pièce (coin en haut à gauche de sa boîte) et comment elle est tournée. |
+
+## Le plateau
+
+`board(state)` donne le récif sous forme de liste de rangées : `board(state)[y][x]` te dit ce
+qu'il y a sur la case `(x, y)` :
+
+| Valeur | Signifie |
+| --- | --- |
+| `0`, `1`, `2`, `3` | Du corail de ce joueur (0 Nord, 1 Est, 2 Sud, 3 Ouest). |
+| `None` | De l'eau libre : le corail peut pousser ici. |
+| `-1` | En dehors du récif rond. |
+| `-2` | Une roche : personne ne peut la couvrir. |
+| `-3` | Une perle que personne n'a encore couverte : +3 points pour qui la couvre. |
+
+```python
+grid = board(state)
+print(grid[7])
+```
+
+```text
+[None, -2, -2, None, -3, None, -2, -2, -2, None, -3, None, -2, -2, None]
+```
+
+La rangée 7 traverse le milieu du récif : des roches, des perles et de l'eau libre.
+
+## Découvre ce que pense ton bot
+
+1. Ajoute `print(...)` dans `decide`.
+2. Appuie sur **Play match**.
+3. Appuie sur **Espace** pour mettre en pause, puis sur les flèches **gauche** et **droite** pour
+   reculer ou avancer d'un tour. Si les touches ne font rien, clique d'abord sur le récif.
+4. Lis la **Console** sous le code. Elle montre tout ce qui a été affiché pendant le tour que tu
+   vois sur le récif. Sélectionne le texte pour le copier, ou appuie sur **Copy**.
+
+```python
+def decide(state):
+    moves = legal_moves(state)
+    best = max([m.points for m in moves])
+    print("turn", state.turn_number, "moves:", len(moves), "best:", best)
+    return random.choice([m for m in moves if m.points == best])
+```
+
+```text
+Turn 1 of 48 - Reef Raider (player N):
+turn 0 moves: 45 best: 5
+```
+
+Quand ton code contient une erreur, la Console devient rouge et te donne la ligne :
+
+```text
+Error: line 4: TypeError: object of type 'int' has no len()
+```
+
+Ce tour compte comme un tour passé. Corrige la ligne et appuie de nouveau sur **Play match**.
+
+## Des façons de faire un meilleur bot
+
+1. **Au hasard :** choisir n'importe quel coup permis. C'est le Drifter.
+2. **Gourmand :** donner une note à chaque coup maintenant et garder le meilleur : la plus grosse
+   pièce (`m.size`, le Brute) ou le plus de points avec les perles (`m.points`, le Pearl Diver).
+3. **Regarder plus loin :** essayer un coup avec `apply(state, m)` et regarder la partie qu'il
+   laisse : combien d'espace il te reste pour grandir (`growth_cells`), combien d'espace les
+   autres perdent, lesquelles de tes pièces peuvent encore être placées (`placeable_pieces`). Le
+   Grower et le Blocker fonctionnent comme ça.
+
+   ```python
+   def decide(state):
+       def value(m):
+           after = apply(state, m)
+           room = len(growth_cells(after, state.me))
+           return m.points * 3 + room
+       return max(legal_moves(state), key=value)
+   ```
+
+4. **Simuler :** pour quelques bons coups, jouer le reste de la partie plusieurs fois avec
+   `playout` et garder le coup qui a le meilleur pointage final en moyenne. C'est le bot Monte
+   Carlo.
+
+## Les bots d'exemple
+
+Six bots d'exemple viennent avec le jeu. Leur code est dans **Files** (le bouton juste au-dessus
+de ce README), dans le dossier `bots`. Chaque fichier explique comment son bot réfléchit et donne
+des idées à essayer (les explications dans les fichiers sont en anglais). Tu peux t'en servir
+librement.
+
+| Fichier | Bot | Son idée |
+| --- | --- | --- |
+| [`drifter.py`](bots/drifter.py) | Drifter | N'importe quel coup, au hasard. |
+| [`brute.py`](bots/brute.py) | Brute | La plus grosse pièce qui peut être placée. |
+| [`pearl_diver.py`](bots/pearl_diver.py) | Pearl Diver | Le coup qui rapporte le plus de points maintenant, perles comprises. |
+| [`grower.py`](bots/grower.py) | Grower | La plus grosse pièce, là où elle laisse le plus d'espace pour grandir. |
+| [`blocker.py`](bots/blocker.py) | Blocker | La taille, plus l'espace pour grandir, moins l'espace des autres. |
+| [`monte_carlo.py`](bots/monte_carlo.py) | Monte Carlo | Joue le reste de la partie plusieurs fois pour tester chaque coup. |
+
+Lequel est le meilleur point de départ? Fais-les jouer les uns contre les autres pour le
+découvrir. Le Drifter, le Brute et le Pearl Diver sont déjà dans la liste des bots de l'éditeur :
+ce sont les bots que ton équipe doit battre.
+
+## Les fonctions
+
+`player` est un numéro de joueur (0-3). Si tu ne le donnes pas, c'est le joueur dont c'est le
+tour : toi.
+
+| Écris | Tu obtiens | Ce que ça fait |
+| --- | --- | --- |
+| `legal_moves(state, player=None)` | liste de coups | Tous les coups que le joueur peut jouer maintenant. |
+| `apply(state, move)` | un nouvel état | La partie telle qu'elle serait après le coup. La vraie partie ne change pas. |
+| `scores(state)` | liste de 4 nombres | Les points de chaque joueur, dans l'ordre des joueurs, comme `[5, 4, 5, 5]`. |
+| `board(state)` | liste de rangées | Ce qu'il y a sur chaque case : voir [Le plateau](#le-plateau). |
+| `growth_cells(state, player=None)` | liste de `(x, y)` | Les cases vides où le corail du joueur peut pousser ensuite. |
+| `placeable_pieces(state, player=None)` | liste de noms | Les pièces du joueur qui peuvent encore être placées quelque part. |
+| `playout(state, policy="biggest")` | liste de 4 nombres | Joue rapidement le reste de la partie au hasard et donne les pointages finaux. Jusqu'à 3000 appels par tour. |
+
+## Les valeurs
+
+| Écris | Tu obtiens | Ce que c'est |
+| --- | --- | --- |
+| `state.me` | nombre | Ton numéro de joueur (0-3). |
+| `state.turn_number` | nombre | Combien de tours ont été joués avant celui-ci. Le premier tour de Nord est 0, son deuxième est 4. |
+| `state.players` | liste de 4 joueurs | Chacun a `player`, `name`, `color`, `score` et `remaining` (les pièces pas encore posées). |
+| `state.memory` | dictionnaire | Un dictionnaire que ton bot garde d'un tour à l'autre. |
+| `PIECES` | dictionnaire | Chaque pièce par son nom, avec sa taille (`size`), ses `orientations` et ses cases (`cells`). |
+| `ROCKS`, `PEARLS` | listes de `(x, y)` | Où sont les roches et les perles. |
+| `PEARL_POINTS` | nombre | Le bonus d'une perle : 3. |
+| `PASS` | | Renvoie-le pour passer ton tour. Rarement utile. |
+
+## Les limites
+
+- Chaque tour peut durer au plus 1 seconde.
+- Les bots ne peuvent pas utiliser de fichiers, Internet ni l'horloge.
+- Un bot qui plante ou qui renvoie autre chose qu'un coup permis passe son tour.
+
+## Travailler en équipe
+
+Les boutons de l'éditeur sont en anglais.
+
+- **Save to team** enregistre ton code comme nouvelle version : v1, v2, v3... Toutes les versions
+  sont gardées.
+- **Save as team bot**, sur un bot d'exemple, crée une copie pour l'équipe avec le nom écrit dans
+  la case Name.
+- Si un coéquipier a enregistré pendant que tu modifiais, le jeu t'arrête pour que tu n'effaces
+  pas son travail. **Load theirs** prend sa version. **Overwrite with mine** fait de la tienne la
+  plus récente, et la sienne reste dans History.
+- **Refresh** va chercher ce que tes coéquipiers ont enregistré.
+- **History** liste les versions. Clique sur une version pour la charger. Si tu as des
+  modifications non enregistrées, le jeu te le demande d'abord.
+
+## Touches
+
+| Touche | Fait |
+| --- | --- |
+| `E` | Ouvrir ou fermer l'éditeur |
+| `N` | Nouveau match (en dehors de l'éditeur) |
+| `Espace` | Jouer ou mettre en pause |
+| `Gauche`, `Droite` | Un tour en arrière ou en avant |
+| `1` à `4` | Vitesse |
+| `Tab` | Indenter le code dans l'éditeur |
+
+Fais glisser pour tourner la caméra, utilise la molette pour zoomer, `T` pour la vue du dessus.
+
+# English
+
 Four bots grow coral on a round reef. You write one of them in Python. The bot whose coral scores
 the most points wins.
-
-![The bot editor next to the reef](media/editor.png)
 
 ## Start in 3 minutes
 
@@ -14,7 +282,8 @@ the most points wins.
 4. Click a bot in the list and change its code. Press a player button (**N**, **E**, **S** or
    **W**) to choose who plays it, then press **Play match**.
 
-The **How to write a bot** button in the editor opens the same guide as this page.
+The **How to write a bot** button in the editor opens the same guide as this page. The **EN** and
+**FR** buttons at the top of the guide change its language.
 
 ## The rules
 

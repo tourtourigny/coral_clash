@@ -155,19 +155,36 @@ fn the_help_pages_open_and_close() {
     press(&mut app, "Bot editor (E)");
     press(&mut app, "How to write a bot");
     assert!(common::has_button(&mut app, "Back to the code"));
-    let shown = texts(&mut app);
     let prelude = include_str!("../../coral-script/src/prelude.py");
-    let functions = prelude
+    let functions: Vec<&str> = prelude
         .lines()
         .filter_map(|line| line.strip_prefix("def "))
         .filter(|def| !def.starts_with('_'))
-        .map(|def| &def[..def.find('(').unwrap() + 1]);
-    for function in functions {
-        assert!(
-            shown.iter().any(|t| t.starts_with(function)),
-            "{function}...) is documented"
-        );
-    }
+        .map(|def| &def[..def.find('(').unwrap() + 1])
+        .collect();
+    let documents_every_function = |shown: &[String]| {
+        for function in &functions {
+            assert!(
+                shown.iter().any(|t| t.starts_with(function)),
+                "{function}...) is documented"
+            );
+        }
+    };
+    let shown = texts(&mut app);
+    assert!(shown.iter().any(|t| t == "Your first bot"));
+    documents_every_function(&shown);
+
+    press(&mut app, "FR");
+    app.update();
+    let shown = texts(&mut app);
+    assert!(shown.iter().any(|t| t == "Ton premier bot"));
+    assert!(!shown.iter().any(|t| t == "Your first bot"));
+    documents_every_function(&shown);
+    assert!(common::has_button(&mut app, "Retour au code"));
+
+    press(&mut app, "EN");
+    app.update();
+    assert!(texts(&mut app).iter().any(|t| t == "Your first bot"));
     press(&mut app, "Back to the code");
     assert!(common::has_button(&mut app, "How to write a bot"));
 }
