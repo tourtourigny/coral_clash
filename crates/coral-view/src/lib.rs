@@ -22,8 +22,20 @@ pub use replay::{Replay, SPEEDS, SidePanel, TournamentSummary, ViewInput, tourna
 #[derive(Default)]
 pub struct CoralViewPlugin;
 
+/// Fira Mono with the accents French needs; Bevy's own font only has ASCII.
+const FONT: &[u8] = include_bytes!("../fonts/CoralMono-Regular.ttf");
+
+fn use_accented_font(app: &mut App) {
+    if let Some(mut fonts) = app.world_mut().get_resource_mut::<Assets<Font>>() {
+        fonts
+            .insert(AssetId::default(), Font::from_bytes(FONT.to_vec()))
+            .expect("the default font slot is free to replace");
+    }
+}
+
 impl Plugin for CoralViewPlugin {
     fn build(&self, app: &mut App) {
+        use_accented_font(app);
         app.insert_resource(ClearColor(Color::srgb_u8(10, 52, 92)))
             .insert_resource(GlobalAmbientLight {
                 color: Color::srgb(0.45, 0.7, 1.0),

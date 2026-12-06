@@ -139,6 +139,8 @@ struct EditorState {
     match_requested: Option<MatchKind>,
     /// The help pages are shown instead of the code.
     help: bool,
+    /// The language of the help pages.
+    language: help::Language,
     seed: u64,
     /// The bot list, seats or status changed and need redrawing.
     dirty: bool,
@@ -217,6 +219,7 @@ enum Action {
     Clone,
     Rename,
     Help,
+    Language(help::Language),
     Tournament,
     CopyConsole,
 }
@@ -323,6 +326,7 @@ impl Plugin for BotEditorPlugin {
             status_is_error: false,
             match_requested: None,
             help: false,
+            language: help::Language::default(),
             seed: 1,
             dirty: true,
             team: TeamState::default(),
@@ -348,6 +352,7 @@ impl Plugin for BotEditorPlugin {
                 route_input,
                 scroll::update_scroll_bars,
                 code_view::sync_code_view,
+                help::show_pages,
                 (show_panel, redraw).after(run_match),
             ),
         );
@@ -629,6 +634,7 @@ fn button_colors(
         let selected = match *action {
             Action::Select(i) => i == state.selected,
             Action::Seat(seat) => library.seats[seat] == state.selected,
+            Action::Language(language) => language == state.language,
             _ => false,
         };
         let wanted = if active {
@@ -744,6 +750,7 @@ fn apply(
             state.info("Playing 24 games, one for every order of the four players...");
         }
         Action::Help => state.help = !state.help,
+        Action::Language(language) => state.language = language,
         Action::CopyConsole => {}
         _ => {}
     }
@@ -1215,10 +1222,10 @@ fn redraw(
         });
     }
     if let Some(Ok((mut text, _))) = rows.help_label.single().ok().map(|e| texts.get_mut(e)) {
-        text.0 = if state.help {
-            "Back to the code"
-        } else {
-            "How to write a bot"
+        text.0 = match (state.help, state.language) {
+            (false, _) => "How to write a bot",
+            (true, help::Language::English) => "Back to the code",
+            (true, help::Language::French) => "Retour au code",
         }
         .into();
     }
