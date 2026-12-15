@@ -48,6 +48,19 @@ def placeable_pieces(state, player=None, seat=None):
     return _placeable(state.id, _player(state, player, seat))
 
 
+def distances(state, player=None, seat=None):
+    """How far every cell is from `player`'s next pieces, as rows like board(state): 0 on its
+    growth cells, then 1 more for each step side to side through cells it could still cover.
+    None where its coral can never get to."""
+    return _distances(state.id, _player(state, player, seat))
+
+
+def territory(state):
+    """For every cell, as rows like board(state), the player whose coral is fewest steps away
+    (see distances). None when nobody can get there, or when the closest players tie."""
+    return _territory(state.id)
+
+
 def playout(state, policy="biggest"):
     """Plays the rest of the game quickly and returns every player's final score. Each player
     places a random legal piece ("random") or a random one of its biggest pieces that fit

@@ -92,6 +92,30 @@ pub(super) const PAGES: &[Block] = &[
     Code("grid = board(state)\nprint(grid[7])"),
     Output("[None, -2, -2, None, -3, None, -2, -2, -2, None, -3, None, -2, -2, None]"),
     Paragraph("Row 7 crosses the middle of the reef: rocks, pearls and empty water."),
+    Heading("Distances and territory"),
+    Paragraph(
+        "distances(state) tells you, for every cell, how many steps it is from your next pieces: 0 on the cells your next piece can touch (your growth cells), then 1 more for each step side to side. It is None where your coral can never get to: covered cells, cells touching your own coral side by side, and places the others have walled off. Like board, it is a list of rows.",
+    ),
+    Code(
+        "near = distances(state)\n\
+         print(near[2][2], near[3][3])",
+    ),
+    Output("0 2"),
+    Paragraph(
+        "On North's first turn, its start cell (2, 2) is 0 steps away and (3, 3) is 2 steps away.",
+    ),
+    Paragraph(
+        "territory(state) tells you, for every cell, which player can get there first: the one with the fewest steps. It is None when nobody can get there, or when the closest players tie. Count your cells to know how much of the reef is yours to take.",
+    ),
+    Code(
+        "owner = territory(state)\n\
+         mine = sum([row.count(state.me) for row in owner])\n\
+         print(mine, owner[2][2])",
+    ),
+    Output("36 0"),
+    Paragraph(
+        "At the start every player has 36 cells of territory. A good move grows yours and shrinks the others'.",
+    ),
     Heading("Find out what your bot is thinking"),
     Paragraph(
         "1. Add print(...) inside decide.\n\
@@ -143,10 +167,17 @@ pub(super) const PAGES: &[Block] = &[
          Blocker work like this.",
     ),
     Code(
-        "def decide(state):\n    def value(m):\n        after = apply(state, m)\n        \
+        "def decide(state):\n    \
+         best = None\n    \
+         best_value = -1\n    \
+         for m in legal_moves(state):\n        \
+         after = apply(state, m)\n        \
          room = len(growth_cells(after, state.me))\n        \
-         return m.points * 3 + room\n    \
-         return max(legal_moves(state), key=value)",
+         value = m.points * 3 + room\n        \
+         if value > best_value:\n            \
+         best = m\n            \
+         best_value = value\n    \
+         return best",
     ),
     Item(
         "4. Simulate",
@@ -155,10 +186,38 @@ pub(super) const PAGES: &[Block] = &[
          move with the best average final score. This is the Monte Carlo bot.",
     ),
     Code(
-        "def decide(state):\n    moves = sorted(legal_moves(state), key=lambda m: -m.points)[:6]\n    \
-         def average(m):\n        after = apply(state, m)\n        \
-         return sum([playout(after)[state.me] for _ in range(20)]) / 20\n    \
-         return max(moves, key=average)",
+        "def decide(state):\n    \
+         moves = sorted(legal_moves(state), key=lambda m: -m.points)[:6]\n    \
+         best = None\n    \
+         best_average = -1\n    \
+         for m in moves:\n        \
+         after = apply(state, m)\n        \
+         total = 0\n        \
+         for _ in range(20):\n            \
+         total += playout(after)[state.me]\n        \
+         average = total / 20\n        \
+         if average > best_average:\n            \
+         best = m\n            \
+         best_average = average\n    \
+         return best",
+    ),
+    Item(
+        "5. Territory",
+        "",
+        "Play the move that leaves you the most territory, counting its points too. On average it beats three Pearl Divers.",
+    ),
+    Code(
+        "def decide(state):\n    \
+         best = None\n    \
+         best_value = -1\n    \
+         for m in legal_moves(state):\n        \
+         owner = territory(apply(state, m))\n        \
+         mine = sum([row.count(state.me) for row in owner])\n        \
+         value = m.points * 2 + mine\n        \
+         if value > best_value:\n            \
+         best = m\n            \
+         best_value = value\n    \
+         return best",
     ),
     Heading("Example bots"),
     Paragraph(
@@ -207,6 +266,16 @@ pub(super) const PAGES: &[Block] = &[
          placeable_pieces(state)  ->  ['polyp', 'bud', 'rod', ...]",
     ),
     Item(
+        "distances(state, player=None)",
+        "list of rows",
+        "How many steps every cell is from the player's next pieces; None where its coral can't get. See Distances and territory above.\ndistances(state)[2][2]  ->  0",
+    ),
+    Item(
+        "territory(state)",
+        "list of rows",
+        "For every cell, the player who can get there first, or None.\nterritory(state)[2][2]  ->  0",
+    ),
+    Item(
         "playout(state, policy=\"biggest\")",
         "list of 4 numbers",
         "Plays the rest of the game quickly at random and gives the final scores. Each call \
@@ -249,7 +318,9 @@ pub(super) const PAGES: &[Block] = &[
     Item("PASS", "", "Return it to skip your turn. Rarely useful."),
     Heading("Limits"),
     Paragraph(
-        "Each turn may take up to 1 second. Bots can't use files, the internet or the clock. \
+        "Each turn may take up to 2 seconds. Bots can't use files, the internet or the clock. \
+         You can't call the game functions (apply, playout...) inside the key= of max or \
+         sorted: use a for loop, like in the examples. \
          random gives the same numbers when a game is replayed. A bot that crashes or returns \
          something that is not a legal move passes that turn.",
     ),

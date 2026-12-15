@@ -552,3 +552,49 @@ fn check_rocks(rules: &Rules, seeds: std::ops::Range<u64>) {
         });
     }
 }
+
+#[test]
+fn distances_lead_to_every_legal_move_and_territory_goes_to_the_closest_player() {
+    let rules = Rules::new(RulesConfig::default());
+    for seed in 0..4 {
+        random_game(&rules, seed, |state| {
+            let all: Vec<Vec<Option<u32>>> = PlayerId::ALL
+                .iter()
+                .map(|&player| rules.distances(state, player))
+                .collect();
+            for player in PlayerId::ALL {
+                let distance = &all[player.index()];
+                for placement in rules.legal_moves_for(state, player) {
+                    let covered: Vec<Option<u32>> = rules
+                        .cells_of(placement)
+                        .unwrap()
+                        .map(|cell| distance[rules.board.index(cell).unwrap()])
+                        .collect();
+                    assert!(covered.iter().all(Option::is_some), "{placement:?}");
+                    assert!(covered.contains(&Some(0)), "{placement:?}");
+                }
+                for cell in rules.board.cells() {
+                    let i = rules.board.index(cell).unwrap();
+                    if let Some(d) = distance[i].filter(|&d| d > 0) {
+                        assert!(
+                            cell.edge_neighbours().into_iter().any(|n| {
+                                rules.board.index(n).and_then(|j| distance[j]) == Some(d - 1)
+                            }),
+                            "{cell:?} at {d} has no neighbour one step closer"
+                        );
+                    }
+                    if state.owner(&rules.board, cell).is_some() {
+                        assert_eq!(distance[i], None);
+                    }
+                }
+            }
+            for (i, owner) in rules.territory(state).into_iter().enumerate() {
+                let Some(owner) = owner else { continue };
+                let mine = all[owner.index()][i].expect("the owner can reach its territory");
+                for other in PlayerId::ALL.into_iter().filter(|&p| p != owner) {
+                    assert!(all[other.index()][i].is_none_or(|d| d > mine));
+                }
+            }
+        });
+    }
+}

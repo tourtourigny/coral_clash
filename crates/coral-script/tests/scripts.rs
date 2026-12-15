@@ -305,3 +305,34 @@ def decide(state):
     assert_eq!(decision.error, None);
     assert_eq!(decision.output, "13 8 3\n-2 -3\nTrue\n");
 }
+
+#[test]
+fn bots_see_how_far_each_cell_is_and_whose_territory_it_is() {
+    let rules = Rules::new(coral_rules::RulesConfig::default());
+    let mut script = bot(
+        &rules,
+        r#"
+def decide(state):
+    near = distances(state)
+    print(near[2][2], near[0][0], len(near), len(near[0]))
+    owner = territory(state)
+    print([sum([row.count(p) for row in owner]) for p in range(4)])
+    print(owner[2][2], distances(state, player=2)[2][2] is None)
+    return PASS
+"#,
+    );
+    let decision = script.decide(&rules, &rules.initial_state(), PlayerId(0), &plain_seats());
+    assert_eq!(decision.error, None);
+    let lines: Vec<&str> = decision.output.lines().collect();
+    assert_eq!(lines[0], "0 None 15 15");
+    let counts: Vec<u32> = lines[1]
+        .trim_matches(['[', ']'])
+        .split(", ")
+        .map(|n| n.parse().unwrap())
+        .collect();
+    assert!(
+        counts[0] > 0 && counts.iter().all(|&c| c == counts[0]),
+        "{counts:?}"
+    );
+    assert_eq!(lines[2], "0 True");
+}

@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::fmt;
 
 use crate::board::{Board, Cell, PLAYERS, PlayerId, RulesConfig};
@@ -327,6 +328,78 @@ impl Rules {
                         .any(|n| state.owner(&self.board, n) == Some(player))
             })
             .collect()
+    }
+
+    /// How far each cell is from `player`'s next pieces, by board index: 0 on its growth cells,
+    /// then one more for each step side to side through cells it could still cover. `None` where
+    /// its coral can never get to.
+    pub fn distances(&self, state: &GameState, player: PlayerId) -> Vec<Option<u32>> {
+        let mut distance = vec![None; self.board.slots()];
+        let mut queue = VecDeque::new();
+        for cell in self.growth_cells(state, player) {
+            if let Some(i) = self.board.index(cell)
+                && self.could_cover(state, player, cell)
+            {
+                distance[i] = Some(0);
+                queue.push_back((cell, 0));
+            }
+        }
+        while let Some((cell, steps)) = queue.pop_front() {
+            for next in cell.edge_neighbours() {
+                if let Some(i) = self.board.index(next)
+                    && distance[i].is_none()
+                    && self.could_cover(state, player, next)
+                {
+                    distance[i] = Some(steps + 1);
+                    queue.push_back((next, steps + 1));
+                }
+            }
+        }
+        distance
+    }
+
+    /// For each cell, by board index, the player whose coral is fewest steps from it (see
+    /// [`Rules::distances`]). `None` when nobody can reach it or when the closest players tie.
+    pub fn territory(&self, state: &GameState) -> Vec<Option<PlayerId>> {
+        let all: Vec<(PlayerId, Vec<Option<u32>>)> = self
+            .playing_seats()
+            .map(|player| (player, self.distances(state, player)))
+            .collect();
+        (0..self.board.slots())
+            .map(|i| {
+                let mut best: Option<(PlayerId, u32)> = None;
+                let mut tie = false;
+                for (player, distance) in &all {
+                    let Some(d) = distance[i] else { continue };
+                    match best {
+                        Some((_, b)) if d > b => {}
+                        Some((_, b)) if d == b => tie = true,
+                        _ => {
+                            best = Some((*player, d));
+                            tie = false;
+                        }
+                    }
+                }
+                if tie {
+                    None
+                } else {
+                    best.map(|(player, _)| player)
+                }
+            })
+            .collect()
+    }
+
+    /// Whether some later piece of `player` could still cover `cell`: it is free, it is not
+    /// another player's unused start cell, and it does not touch `player`'s coral side by side.
+    fn could_cover(&self, state: &GameState, player: PlayerId, cell: Cell) -> bool {
+        state.owner(&self.board, cell).is_none()
+            && !self.board.start_owner(cell).is_some_and(|owner| {
+                owner != player && !state.has_started(owner, self.pieces.len())
+            })
+            && !cell
+                .edge_neighbours()
+                .into_iter()
+                .any(|n| state.owner(&self.board, n) == Some(player))
     }
 
     /// Plays `mv` for the player whose turn it is and returns the new state. The turn then passes
