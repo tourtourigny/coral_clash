@@ -99,6 +99,20 @@ pub fn board(rules: &Rules, state: &GameState) -> MontyObject {
     }))
 }
 
+/// One value per cell, as rows like `board`: `None` for cells off the reef and rocks.
+pub fn grid(rules: &Rules, value: impl Fn(usize) -> Option<i64>) -> MontyObject {
+    let width = rules.board.width as i8;
+    MontyObject::list((0..width).map(|y| {
+        MontyObject::list((0..width).map(|x| {
+            rules
+                .board
+                .index(Cell::new(x, y))
+                .and_then(&value)
+                .map_or_else(MontyObject::none, int)
+        }))
+    }))
+}
+
 pub fn scores(rules: &Rules, state: &GameState) -> MontyObject {
     MontyObject::list(rules.scores(state).map(int))
 }

@@ -2,7 +2,7 @@
 //!
 //! A bot is a Python file that may set `NAME` and `COLOR` and must define `decide(state)`, which
 //! returns one of `legal_moves(state)` or `PASS`. The game functions (`board`, `legal_moves`,
-//! `scores`, `apply`, `growth_cells`, `placeable_pieces`) run in the Rust engine, so bots can look ahead cheaply:
+//! `scores`, `apply`, `growth_cells`, `placeable_pieces`, `distances`, `territory`) run in the Rust engine, so bots can look ahead cheaply:
 //! every state they create lives on the host for the duration of the decision.
 
 mod tournament;
@@ -83,7 +83,7 @@ pub struct ScriptLimits {
 impl Default for ScriptLimits {
     fn default() -> Self {
         Self {
-            max_duration: Duration::from_millis(1000),
+            max_duration: Duration::from_millis(2000),
             max_recursion_depth: 200,
             max_host_calls: 200_000,
             max_states: 50_000,
@@ -519,6 +519,17 @@ impl<'a> Host<'a> {
                 Some(seat) => values::cells(&rules.growth_cells(state, seat)).into(),
                 None => error(ExcType::ValueError, "player must be 0, 1, 2 or 3"),
             },
+            "_distances" => match seat {
+                Some(seat) => {
+                    let distance = rules.distances(state, seat);
+                    values::grid(rules, |i| distance[i].map(i64::from)).into()
+                }
+                None => error(ExcType::ValueError, "player must be 0, 1, 2 or 3"),
+            },
+            "_territory" => {
+                let owner = rules.territory(state);
+                values::grid(rules, |i| owner[i].map(|p| i64::from(p.0))).into()
+            }
             "_apply" => {
                 if self.states.len() >= limits.max_states {
                     return error(

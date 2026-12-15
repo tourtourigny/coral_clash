@@ -13,7 +13,7 @@
 #
 # Try this:
 # - Change CANDIDATES and PLAYOUTS. More playouts give better guesses but take
-#   longer (a turn may last 1 second at most).
+#   longer (a turn may last 2 seconds at most).
 # - Choose the shortlist with m.points instead of m.size, to try moves that
 #   take pearls.
 

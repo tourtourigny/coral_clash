@@ -308,6 +308,33 @@ mod tests {
     }
 
     #[test]
+    fn every_example_bot_in_the_guide_plays_a_game_without_errors() {
+        use coral_rules::{PLAYERS, Rules, RulesConfig};
+        use coral_script::{BotScript, play_game};
+
+        let rules = Rules::new(RulesConfig::default());
+        let examples = english::PAGES.iter().filter_map(|block| match block {
+            Code(code) if code.contains("def decide") => Some(*code),
+            _ => None,
+        });
+        let mut checked = 0;
+        for example in examples {
+            let source = format!("import random\n\n{example}\n");
+            let mut bots: [BotScript; PLAYERS] = std::array::from_fn(|seat| {
+                BotScript::compile(&rules, &source, seat as u64)
+                    .unwrap_or_else(|e| panic!("{e}\n{example}"))
+            });
+            let (state, turns) = play_game(&rules, &mut bots);
+            assert!(state.is_over());
+            for turn in &turns {
+                assert_eq!(turn.decision.error, None, "{example}");
+            }
+            checked += 1;
+        }
+        assert!(checked >= 5, "found {checked} examples");
+    }
+
+    #[test]
     fn both_languages_have_the_same_blocks_code_and_outputs() {
         let (english, french) = (english::PAGES, french::PAGES);
         assert_eq!(english.len(), french.len());

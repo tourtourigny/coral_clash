@@ -133,6 +133,42 @@ print(grid[7])
 
 La rangée 7 traverse le milieu du récif : des roches, des perles et de l'eau libre.
 
+## Distances et territoire
+
+`distances(state)` te dit, pour chaque case, à combien de pas elle est de tes prochaines pièces :
+0 sur les cases que ta prochaine pièce peut toucher (tes cases de croissance), puis 1 de plus pour
+chaque pas côté à côté. C'est `None` là où ton corail ne pourra jamais aller : les cases couvertes,
+les cases qui touchent ton corail côté à côté et les endroits que les autres ont fermés. Comme
+`board`, c'est une liste de rangées.
+
+```python
+near = distances(state)
+print(near[2][2], near[3][3])
+```
+
+```text
+0 2
+```
+
+Au premier tour de Nord, sa case de départ `(2, 2)` est à 0 pas et `(3, 3)` est à 2 pas.
+
+`territory(state)` te dit, pour chaque case, quel joueur peut y arriver en premier : celui qui a
+le moins de pas à faire. C'est `None` quand personne ne peut y aller, ou quand les joueurs les plus
+proches sont à égalité. Compte tes cases pour savoir quelle part du récif est à toi.
+
+```python
+owner = territory(state)
+mine = sum([row.count(state.me) for row in owner])
+print(mine, owner[2][2])
+```
+
+```text
+36 0
+```
+
+Au départ, chaque joueur a 36 cases de territoire. Un bon coup agrandit le tien et réduit celui
+des autres.
+
 ## Découvre ce que pense ton bot
 
 1. Ajoute `print(...)` dans `decide`.
@@ -175,16 +211,38 @@ Ce tour compte comme un tour passé. Corrige la ligne et appuie de nouveau sur *
 
    ```python
    def decide(state):
-       def value(m):
+       best = None
+       best_value = -1
+       for m in legal_moves(state):
            after = apply(state, m)
            room = len(growth_cells(after, state.me))
-           return m.points * 3 + room
-       return max(legal_moves(state), key=value)
+           value = m.points * 3 + room
+           if value > best_value:
+               best = m
+               best_value = value
+       return best
    ```
 
 4. **Simuler :** pour quelques bons coups, jouer le reste de la partie plusieurs fois avec
    `playout` et garder le coup qui a le meilleur pointage final en moyenne. C'est le bot Monte
    Carlo.
+5. **Territoire :** jouer le coup qui te laisse le plus de territoire (voir
+   [Distances et territoire](#distances-et-territoire)), en comptant aussi ses points. En moyenne,
+   il bat trois Pearl Divers.
+
+   ```python
+   def decide(state):
+       best = None
+       best_value = -1
+       for m in legal_moves(state):
+           owner = territory(apply(state, m))
+           mine = sum([row.count(state.me) for row in owner])
+           value = m.points * 2 + mine
+           if value > best_value:
+               best = m
+               best_value = value
+       return best
+   ```
 
 ## Les bots d'exemple
 
@@ -219,6 +277,8 @@ tour : toi.
 | `board(state)` | liste de rangées | Ce qu'il y a sur chaque case : voir [Le plateau](#le-plateau). |
 | `growth_cells(state, player=None)` | liste de `(x, y)` | Les cases vides où le corail du joueur peut pousser ensuite. |
 | `placeable_pieces(state, player=None)` | liste de noms | Les pièces du joueur qui peuvent encore être placées quelque part. |
+| `distances(state, player=None)` | liste de rangées | À combien de pas chaque case est des prochaines pièces du joueur, ou `None`. Voir [Distances et territoire](#distances-et-territoire). |
+| `territory(state)` | liste de rangées | Pour chaque case, le joueur qui peut y arriver en premier, ou `None`. |
 | `playout(state, policy="biggest")` | liste de 4 nombres | Joue rapidement le reste de la partie au hasard et donne les pointages finaux. Jusqu'à 3000 appels par tour. |
 
 ## Les valeurs
@@ -236,7 +296,9 @@ tour : toi.
 
 ## Les limites
 
-- Chaque tour peut durer au plus 1 seconde.
+- Chaque tour peut durer au plus 2 secondes.
+- Tu ne peux pas appeler les fonctions du jeu (`apply`, `playout`...) dans le `key=` de `max` ou
+  de `sorted` : utilise une boucle `for`, comme dans les exemples.
 - Les bots ne peuvent pas utiliser de fichiers, Internet ni l'horloge.
 - Un bot qui plante ou qui renvoie autre chose qu'un coup permis passe son tour.
 
@@ -391,6 +453,41 @@ print(grid[7])
 
 Row 7 crosses the middle of the reef: rocks, pearls and empty water.
 
+## Distances and territory
+
+`distances(state)` tells you, for every cell, how many steps it is from your next pieces: 0 on the
+cells your next piece can touch (your growth cells), then 1 more for each step side to side. It is
+`None` where your coral can never get to: covered cells, cells touching your own coral side by
+side, and places the others have walled off. Like `board`, it is a list of rows.
+
+```python
+near = distances(state)
+print(near[2][2], near[3][3])
+```
+
+```text
+0 2
+```
+
+On North's first turn, its start cell `(2, 2)` is 0 steps away and `(3, 3)` is 2 steps away.
+
+`territory(state)` tells you, for every cell, which player can get there first: the one with the
+fewest steps. It is `None` when nobody can get there, or when the closest players tie. Count your
+cells to know how much of the reef is yours to take.
+
+```python
+owner = territory(state)
+mine = sum([row.count(state.me) for row in owner])
+print(mine, owner[2][2])
+```
+
+```text
+36 0
+```
+
+At the start every player has 36 cells of territory. A good move grows yours and shrinks the
+others'.
+
 ## Find out what your bot is thinking
 
 1. Add `print(...)` inside `decide`.
@@ -432,15 +529,37 @@ That turn counts as a pass. Fix the line and press **Play match** again.
 
    ```python
    def decide(state):
-       def value(m):
+       best = None
+       best_value = -1
+       for m in legal_moves(state):
            after = apply(state, m)
            room = len(growth_cells(after, state.me))
-           return m.points * 3 + room
-       return max(legal_moves(state), key=value)
+           value = m.points * 3 + room
+           if value > best_value:
+               best = m
+               best_value = value
+       return best
    ```
 
 4. **Simulate:** for a few good moves, play the rest of the game many times with `playout` and keep
    the move with the best average final score. This is the Monte Carlo bot.
+5. **Territory:** play the move that leaves you the most territory (see
+   [Distances and territory](#distances-and-territory)), counting its points too. On average it
+   beats three Pearl Divers.
+
+   ```python
+   def decide(state):
+       best = None
+       best_value = -1
+       for m in legal_moves(state):
+           owner = territory(apply(state, m))
+           mine = sum([row.count(state.me) for row in owner])
+           value = m.points * 2 + mine
+           if value > best_value:
+               best = m
+               best_value = value
+       return best
+   ```
 
 ## Example bots
 
@@ -472,6 +591,8 @@ and Pearl Diver are already in the editor's bot list: they are the bots your tea
 | `board(state)` | list of rows | What is on every cell: see [The board](#the-board). |
 | `growth_cells(state, player=None)` | list of `(x, y)` | Empty cells where the player's coral can grow next. |
 | `placeable_pieces(state, player=None)` | list of names | The player's pieces that still fit somewhere. |
+| `distances(state, player=None)` | list of rows | How many steps every cell is from the player's next pieces, or `None`. See [Distances and territory](#distances-and-territory). |
+| `territory(state)` | list of rows | For every cell, the player who can get there first, or `None`. |
 | `playout(state, policy="biggest")` | list of 4 numbers | Plays the rest of the game quickly at random and gives the final scores. Up to 3000 calls per turn. |
 
 ## Values
@@ -489,7 +610,9 @@ and Pearl Diver are already in the editor's bot list: they are the bots your tea
 
 ## Limits
 
-- Each turn may take up to 1 second.
+- Each turn may take up to 2 seconds.
+- You can't call the game functions (`apply`, `playout`...) inside the `key=` of `max` or
+  `sorted`: use a `for` loop, like in the examples.
 - Bots can't use files, the internet or the clock.
 - A bot that crashes or returns something that is not a legal move passes that turn.
 
