@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use coral_rules::{Move, PlayerId};
 
-use crate::replay::{Replay, SidePanel};
+use crate::replay::{Replay, SidePanel, format_time};
 use crate::scene::color_of;
 
 const MINI_CELL: f32 = 9.0;
@@ -262,6 +262,15 @@ pub fn update_hud(
                     Color::srgb(0.6, 0.75, 0.85),
                 ));
             });
+            let times = match replay.turn_times(seat) {
+                Some((last, slowest)) => format!(
+                    "time {}   slowest {}",
+                    format_time(last),
+                    format_time(slowest)
+                ),
+                None => "time -   slowest -".to_string(),
+            };
+            card.spawn(text(times, 12.0, Color::srgb(0.6, 0.75, 0.85)));
             if let Some(tournament) = &replay.tournament {
                 card.spawn(text(
                     format!(

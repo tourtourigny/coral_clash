@@ -23,6 +23,7 @@ pub use tournament::{
     Agreement, Representative, Standing, Tournament, TournamentGame, pick_representative,
     run_tournament, seatings,
 };
+use web_time::Instant;
 
 const PRELUDE: &str = include_str!("prelude.py");
 const DECIDE_ENTRY: &str = "\
@@ -153,14 +154,31 @@ impl Seat {
     }
 }
 
+/// How long a bot took over one turn. It differs every time a game is played, so bots never see it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TurnTime {
+    /// Running the bot's own code, which [`ScriptLimits::max_duration`] limits.
+    pub bot: Duration,
+    /// Inside the game functions the bot called, which that limit leaves out.
+    pub game: Duration,
+}
+
+impl TurnTime {
+    pub fn total(&self) -> Duration {
+        self.bot + self.game
+    }
+}
+
 /// The result of asking a bot for its move.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Decision {
     /// The move to play. A failing bot passes.
     pub mv: Move,
     /// Everything the bot printed.
     pub output: String,
     pub error: Option<ScriptError>,
+    /// `None` when the bot had no legal move and was not asked.
+    pub time: Option<TurnTime>,
 }
 
 /// One bot's compiled code, its `NAME`/`COLOR`, and the `state.memory` dict it keeps between
@@ -258,6 +276,7 @@ impl BotScript {
                 mv: Move::Pass,
                 output: String::new(),
                 error: None,
+                time: None,
             };
         }
         let mut host = Host::new(
@@ -270,8 +289,13 @@ impl BotScript {
         let root = host.state_object(0, Some(self.memory.clone()));
         let mut output = String::new();
         let runner = self.runner.clone();
-        let result = self
-            .execute(&runner, &mut host, root, &mut output, state.turn)
+        let started = Instant::now();
+        let finished = self.execute(&runner, &mut host, root, &mut output, state.turn);
+        let time = Some(TurnTime {
+            bot: started.elapsed().saturating_sub(host.time),
+            game: host.time,
+        });
+        let result = finished
             .map_err(|exc| self.lines.error(ScriptErrorKind::Runtime, &exc))
             .and_then(|value| {
                 let items = value
@@ -296,11 +320,13 @@ impl BotScript {
                 mv,
                 output,
                 error: None,
+                time,
             },
             Err(error) => Decision {
                 mv: Move::Pass,
                 output,
                 error: Some(error),
+                time,
             },
         }
     }
@@ -346,7 +372,9 @@ impl BotScript {
             progress = match progress {
                 RunProgress::Complete(value) => return Ok(value),
                 RunProgress::FunctionCall(call) => {
+                    let called = Instant::now();
                     let result = host.call(&call.function_name, &call.args, &self.limits);
+                    host.time += called.elapsed();
                     call.resume(result, PrintWriter::CollectString(output, cap))?
                 }
                 RunProgress::NameLookup(lookup) => lookup.resume(
@@ -392,6 +420,8 @@ struct Host<'a> {
     /// Drives `playout`, seeded per bot and turn so games replay exactly.
     random: u64,
     playouts: usize,
+    /// Spent in the game functions so far.
+    time: Duration,
 }
 
 impl<'a> Host<'a> {
@@ -409,6 +439,7 @@ impl<'a> Host<'a> {
             seats,
             random: seed,
             playouts: 0,
+            time: Duration::ZERO,
         }
     }
 
@@ -670,7 +701,7 @@ impl LineMap {
 }
 
 /// One turn of a played game.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Turn {
     pub seat: PlayerId,
     pub decision: Decision,
