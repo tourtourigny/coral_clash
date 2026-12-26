@@ -109,6 +109,44 @@ Une case s'écrit `(x, y)` : `x` compte les colonnes à partir de la gauche, `y`
 | `m.points` | nombre | Les points qu'il rapporte : sa taille plus 3 pour chaque perle couverte. |
 | `m.x`, `m.y`, `m.orientation` | nombres | Où va la pièce (coin en haut à gauche de sa boîte) et comment elle est tournée. |
 
+## Construire ton propre coup
+
+Tu n'es pas obligé de choisir dans `legal_moves(state)`. `make_move(state, cells)` construit le
+coup qui couvre exactement les cases que tu donnes, dans n'importe quel ordre. Le jeu trouve de
+quelle pièce il s'agit et comment elle est tournée.
+
+```python
+m = make_move(state, [(2, 2), (3, 2)])
+print(m.piece, m.size, m.points, m.cells)
+```
+
+```text
+bud 2 2 [(2, 2), (3, 2)]
+```
+
+Tu obtiens un coup normal : renvoie-le ou essaie-le avec `apply`. Si tu ne peux pas le jouer,
+`make_move` donne une `ValueError` qui dit pourquoi, et ton bot passe son tour :
+
+```text
+Error: line 3: ValueError: the piece shares an edge with your own coral
+```
+
+Pour essayer autre chose au lieu de passer, attrape l'erreur avec `try` et `except`. `PIECES` donne
+les cases de chaque pièce, en distances depuis `(0, 0)`. Pour tourner une pièce, utilise `(x - dy, y + dx)`
+au lieu de `(x + dx, y + dy)` ; pour la retourner, utilise `(x - dx, y + dy)`.
+
+```python
+def decide(state):
+    for (x, y) in growth_cells(state):
+        # Le plume, avec sa première case sur (x, y).
+        cells = [(x + dx, y + dy) for (dx, dy) in PIECES["plume"].cells]
+        try:
+            return make_move(state, cells)
+        except ValueError:
+            pass    # pas permis ici : essayer la case suivante
+    return random.choice(legal_moves(state))
+```
+
 ## Le plateau
 
 `board(state)` donne le récif sous forme de liste de rangées : `board(state)[y][x]` te dit ce
@@ -278,6 +316,7 @@ tour : toi.
 | Écris | Tu obtiens | Ce que ça fait |
 | --- | --- | --- |
 | `legal_moves(state, player=None)` | liste de coups | Tous les coups que le joueur peut jouer maintenant. |
+| `make_move(state, cells, player=None)` | un coup | Le coup qui couvre exactement ces cases, si le joueur peut le jouer. Sinon, une `ValueError` dit pourquoi. Voir [Construire ton propre coup](#construire-ton-propre-coup). |
 | `apply(state, move)` | un nouvel état | La partie telle qu'elle serait après le coup. La vraie partie ne change pas. |
 | `scores(state)` | liste de 4 nombres | Les points de chaque joueur, dans l'ordre des joueurs, comme `[5, 4, 5, 5]`. |
 | `board(state)` | liste de rangées | Ce qu'il y a sur chaque case : voir [Le plateau](#le-plateau). |
@@ -436,6 +475,44 @@ A cell is `(x, y)`: `x` counts columns from the left, `y` counts rows from the t
 | `m.size` | number | How many cells it covers. |
 | `m.points` | number | The points it scores: its size plus 3 for each pearl it covers. |
 | `m.x`, `m.y`, `m.orientation` | numbers | Where the piece goes (top-left corner of its box) and how it is turned. |
+
+## Build your own move
+
+You don't have to pick from `legal_moves(state)`. `make_move(state, cells)` builds the move that
+covers exactly the cells you list, in any order. The game finds which piece it is and how it is
+turned.
+
+```python
+m = make_move(state, [(2, 2), (3, 2)])
+print(m.piece, m.size, m.points, m.cells)
+```
+
+```text
+bud 2 2 [(2, 2), (3, 2)]
+```
+
+You get a normal move: return it, or try it with `apply`. If you can't play it, `make_move` gives a
+`ValueError` that says why, and your bot passes that turn:
+
+```text
+Error: line 3: ValueError: the piece shares an edge with your own coral
+```
+
+To try something else instead of passing, catch the error with `try` and `except`. `PIECES` gives
+the cells of every piece, as distances from `(0, 0)`. To turn a piece, use `(x - dy, y + dx)` instead
+of `(x + dx, y + dy)`; to flip it, use `(x - dx, y + dy)`.
+
+```python
+def decide(state):
+    for (x, y) in growth_cells(state):
+        # The plume, with its first cell on (x, y).
+        cells = [(x + dx, y + dy) for (dx, dy) in PIECES["plume"].cells]
+        try:
+            return make_move(state, cells)
+        except ValueError:
+            pass    # not legal here: try the next cell
+    return random.choice(legal_moves(state))
+```
 
 ## The board
 
@@ -600,6 +677,7 @@ and Pearl Diver are already in the editor's bot list: they are the bots your tea
 | Write | You get | What it does |
 | --- | --- | --- |
 | `legal_moves(state, player=None)` | list of moves | Every move the player can play now. |
+| `make_move(state, cells, player=None)` | a move | The move that covers exactly these cells, if the player can play it. If not, a `ValueError` says why. See [Build your own move](#build-your-own-move). |
 | `apply(state, move)` | a new state | The game as it would be after the move. The real game does not change. |
 | `scores(state)` | list of 4 numbers | Every player's points, in player order, like `[5, 4, 5, 5]`. |
 | `board(state)` | list of rows | What is on every cell: see [The board](#the-board). |

@@ -86,6 +86,7 @@ const GAME: &[&str] = &[
     "board",
     "growth_cells",
     "legal_moves",
+    "make_move",
     "placeable_pieces",
     "playout",
     "scores",

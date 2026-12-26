@@ -118,26 +118,28 @@ pub fn scores(rules: &Rules, state: &GameState) -> MontyObject {
 }
 
 pub fn moves(rules: &Rules, moves: &[Placement]) -> MontyObject {
-    MontyObject::list(moves.iter().map(|&placement| {
-        let piece = &rules.pieces[usize::from(placement.piece)];
-        let covered: Vec<Cell> = rules.cells_of(placement).expect("legal").collect();
-        let pearls = covered.iter().filter(|&&c| rules.board.is_pearl(c)).count() as u32;
-        named(
-            "Move",
-            [
-                ("piece", MontyObject::string(piece.name.clone())),
-                ("orientation", int(placement.orientation)),
-                ("x", int(placement.x)),
-                ("y", int(placement.y)),
-                ("size", int(piece.size as i64)),
-                (
-                    "points",
-                    int(piece.size as i64 + i64::from(pearls * rules.config.pearl_points)),
-                ),
-                ("cells", cells(&covered)),
-            ],
-        )
-    }))
+    MontyObject::list(moves.iter().map(|&placement| a_move(rules, placement)))
+}
+
+pub fn a_move(rules: &Rules, placement: Placement) -> MontyObject {
+    let piece = &rules.pieces[usize::from(placement.piece)];
+    let covered: Vec<Cell> = rules.cells_of(placement).expect("legal").collect();
+    let pearls = covered.iter().filter(|&&c| rules.board.is_pearl(c)).count() as u32;
+    named(
+        "Move",
+        [
+            ("piece", MontyObject::string(piece.name.clone())),
+            ("orientation", int(placement.orientation)),
+            ("x", int(placement.x)),
+            ("y", int(placement.y)),
+            ("size", int(piece.size as i64)),
+            (
+                "points",
+                int(piece.size as i64 + i64::from(pearls * rules.config.pearl_points)),
+            ),
+            ("cells", cells(&covered)),
+        ],
+    )
 }
 
 /// `ROCKS`, `PEARLS` and `PEARL_POINTS`: the fixed layout of the reef.

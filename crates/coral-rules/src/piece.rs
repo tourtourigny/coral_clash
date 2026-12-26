@@ -76,7 +76,7 @@ impl Piece {
     }
 }
 
-fn normalise(mut cells: Vec<(i8, i8)>) -> Vec<(i8, i8)> {
+pub(crate) fn normalise(mut cells: Vec<(i8, i8)>) -> Vec<(i8, i8)> {
     let min_x = cells.iter().map(|c| c.0).min().unwrap_or(0);
     let min_y = cells.iter().map(|c| c.1).min().unwrap_or(0);
     for cell in &mut cells {

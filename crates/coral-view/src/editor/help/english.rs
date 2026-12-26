@@ -71,6 +71,38 @@ pub(super) const PAGES: &[Block] = &[
         "numbers",
         "Where the piece goes (the top-left corner of its box) and how it is turned.",
     ),
+    Heading("Build your own move"),
+    Paragraph(
+        "You don't have to pick from legal_moves(state). make_move(state, cells) builds the \
+         move that covers exactly the cells you list, in any order. The game finds which \
+         piece it is and how it is turned.",
+    ),
+    Code(
+        "m = make_move(state, [(2, 2), (3, 2)])\n\
+         print(m.piece, m.size, m.points, m.cells)",
+    ),
+    Output("bud 2 2 [(2, 2), (3, 2)]"),
+    Paragraph(
+        "You get a normal move: return it, or try it with apply. If you can't play it, \
+         make_move gives a ValueError that says why, and your bot passes that turn:",
+    ),
+    Output("Error: line 3: ValueError: the piece shares an edge with your own coral"),
+    Paragraph(
+        "To try something else instead of passing, catch the error with try and except. \
+         PIECES gives the cells of every piece, as distances from (0, 0). To turn a piece, use (x \
+         - dy, y + dx) instead of (x + dx, y + dy); to flip it, use (x - dx, y + dy).",
+    ),
+    Code(
+        "def decide(state):\n    \
+         for (x, y) in growth_cells(state):\n        \
+         # The plume, with its first cell on (x, y).\n        \
+         cells = [(x + dx, y + dy) for (dx, dy) in PIECES[\"plume\"].cells]\n        \
+         try:\n            \
+         return make_move(state, cells)\n        \
+         except ValueError:\n            \
+         pass    # not legal here: try the next cell\n    \
+         return random.choice(legal_moves(state))",
+    ),
     Heading("The board"),
     Paragraph(
         "board(state) gives the reef as a list of rows, so board(state)[y][x] tells you what is \
@@ -246,6 +278,11 @@ pub(super) const PAGES: &[Block] = &[
         "legal_moves(state, player=None)",
         "list of moves",
         "Every move the player can play now.\nlen(legal_moves(state))  ->  45",
+    ),
+    Item(
+        "make_move(state, cells, player=None)",
+        "a move",
+        "The move that covers exactly these cells, if the player can play it. If not, a ValueError says why.\nmake_move(state, [(2, 2)]).piece  ->  polyp",
     ),
     Item(
         "apply(state, move)",
