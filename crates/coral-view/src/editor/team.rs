@@ -184,6 +184,8 @@ pub(super) fn spawn_save_rows(panel: &mut ChildSpawnerCommands) {
 fn row_node() -> Node {
     Node {
         column_gap: px(6),
+        row_gap: px(4),
+        flex_wrap: FlexWrap::Wrap,
         ..default()
     }
 }

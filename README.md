@@ -329,6 +329,7 @@ Les boutons de l'éditeur sont en anglais.
 | Touche | Fait |
 | --- | --- |
 | `E` | Ouvrir ou fermer l'éditeur |
+| Glisser le bord gauche de l'éditeur | L'élargir ou le rétrécir (double-clic : largeur de départ) |
 | `N` | Nouveau match (en dehors de l'éditeur) |
 | `Espace` | Jouer ou mettre en pause |
 | `Gauche`, `Droite` | Un tour en arrière ou en avant |
@@ -645,6 +646,7 @@ and Pearl Diver are already in the editor's bot list: they are the bots your tea
 | Key | Does |
 | --- | --- |
 | `E` | Open or close the editor |
+| Drag the editor's left edge | Make it wider or thinner (double-click: back to normal) |
 | `N` | New match (outside the editor) |
 | `Space` | Play or pause |
 | `Left`, `Right` | One turn back or forward |
