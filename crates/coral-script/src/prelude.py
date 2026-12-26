@@ -13,7 +13,7 @@ def _move_tuple(move):
     if move is None:
         return None
     if not hasattr(move, "piece") or not hasattr(move, "orientation"):
-        raise TypeError("expected a move from legal_moves(state), or PASS")
+        raise TypeError("expected a move from legal_moves(state) or make_move(state, cells), or PASS")
     return (move.piece, move.orientation, move.x, move.y)
 
 
@@ -26,6 +26,13 @@ def board(state):
 def legal_moves(state, player=None, seat=None):
     """Every legal move for `player`, by default the player whose turn it is in `state`."""
     return _legal_moves(state.id, _player(state, player, seat))
+
+
+def make_move(state, cells, player=None):
+    """The move that covers exactly `cells`, a list of (x, y) in any order. The game finds which
+    piece it is and how it is turned. Raises ValueError, saying why, when `player` (by default the
+    player whose turn it is in `state`) can't play it."""
+    return _make_move(state.id, _player(state, player, None), list(cells))
 
 
 def scores(state):

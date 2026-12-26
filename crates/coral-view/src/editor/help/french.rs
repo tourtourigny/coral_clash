@@ -79,6 +79,39 @@ pub(super) const PAGES: &[Block] = &[
         "nombres",
         "Où va la pièce (le coin en haut à gauche de sa boîte) et comment elle est tournée.",
     ),
+    Heading("Construire ton propre coup"),
+    Paragraph(
+        "Tu n'es pas obligé de choisir dans legal_moves(state). make_move(state, cells) \
+         construit le coup qui couvre exactement les cases que tu donnes, dans n'importe quel \
+         ordre. Le jeu trouve de quelle pièce il s'agit et comment elle est tournée.",
+    ),
+    Code(
+        "m = make_move(state, [(2, 2), (3, 2)])\n\
+         print(m.piece, m.size, m.points, m.cells)",
+    ),
+    Output("bud 2 2 [(2, 2), (3, 2)]"),
+    Paragraph(
+        "Tu obtiens un coup normal : renvoie-le ou essaie-le avec apply. Si tu ne peux pas le \
+         jouer, make_move donne une ValueError qui dit pourquoi, et ton bot passe son tour :",
+    ),
+    Output("Error: line 3: ValueError: the piece shares an edge with your own coral"),
+    Paragraph(
+        "Pour essayer autre chose au lieu de passer, attrape l'erreur avec try et except. \
+         PIECES donne les cases de chaque pièce, en distances depuis (0, 0). Pour tourner une pièce, \
+         utilise (x - dy, y + dx) au lieu de (x + dx, y + dy) ; pour la retourner, utilise (x \
+         - dx, y + dy).",
+    ),
+    Code(
+        "def decide(state):\n    \
+         for (x, y) in growth_cells(state):\n        \
+         # Le plume, avec sa première case sur (x, y).\n        \
+         cells = [(x + dx, y + dy) for (dx, dy) in PIECES[\"plume\"].cells]\n        \
+         try:\n            \
+         return make_move(state, cells)\n        \
+         except ValueError:\n            \
+         pass    # pas permis ici : essayer la case suivante\n    \
+         return random.choice(legal_moves(state))",
+    ),
     Heading("Le plateau"),
     Paragraph(
         "board(state) donne le récif sous forme de liste de rangées : board(state)[y][x] te dit \
@@ -260,6 +293,11 @@ pub(super) const PAGES: &[Block] = &[
         "legal_moves(state, player=None)",
         "liste de coups",
         "Tous les coups que le joueur peut jouer maintenant.\nlen(legal_moves(state))  ->  45",
+    ),
+    Item(
+        "make_move(state, cells, player=None)",
+        "un coup",
+        "Le coup qui couvre exactement ces cases, si le joueur peut le jouer. Sinon, une ValueError dit pourquoi.\nmake_move(state, [(2, 2)]).piece  ->  polyp",
     ),
     Item(
         "apply(state, move)",

@@ -361,3 +361,102 @@ def decide(state):
     );
     assert_eq!(lines[2], "0 True");
 }
+
+#[test]
+fn every_legal_move_can_be_built_from_its_cells() {
+    let rules = Rules::new(RulesConfig::default());
+    let source = r#"
+def decide(state):
+    moves = legal_moves(state)
+    for m in moves:
+        assert make_move(state, m.cells) == m
+        assert make_move(state, set(m.cells)) == m
+    m = moves[(state.turn_number * 7) % len(moves)]
+    return make_move(state, m.cells[::-1])
+"#;
+    let mut bots = [source; PLAYERS].map(|source| bot(&rules, source));
+    let (_, turns) = play_game(&rules, &mut bots);
+    let mut placed = 0;
+    for turn in &turns {
+        assert_eq!(turn.decision.error, None);
+        placed += usize::from(turn.decision.mv != Move::Pass);
+    }
+    assert!(placed > 20, "{placed}");
+}
+
+#[test]
+fn a_built_move_that_is_not_legal_says_why() {
+    let decision = first_decision(
+        r#"
+def attempt(state, cells, player=None):
+    try:
+        make_move(state, cells, player)
+        print("legal")
+    except ValueError as e:
+        print(e)
+
+def decide(state):
+    x, y = growth_cells(state)[0]
+    attempt(state, [(x, y)])
+    attempt(state, [(x, y)], 1)
+    attempt(state, [(x + 1, y)])
+    attempt(state, [(-1, y)])
+    attempt(state, [(x + 1000, y)])
+    attempt(state, [(x, y), (x + 1, y + 1)])
+    attempt(state, [(x, y), (x, y)])
+    attempt(state, [])
+    attempt(state, [x, y])
+    attempt(state, [(x, 1.5)])
+    after = apply(apply(apply(apply(state, make_move(state, [(x, y)])), PASS), PASS), PASS)
+    attempt(after, [(x, y)])
+    attempt(after, [(x, y), (x + 1, y)])
+    attempt(after, [(x + 1, y), (x + 2, y)])
+    attempt(after, [(x + 1, y + 1), (x + 2, y + 1)])
+    return PASS
+"#,
+    );
+    assert_eq!(decision.error, None);
+    let hint = "cells must be a list of (x, y) pairs, like [(2, 2), (3, 2)]";
+    let shape = "these cells are not the shape of one of the pieces";
+    let off = "the piece goes off the reef or onto a rock";
+    assert_eq!(
+        decision.output.lines().collect::<Vec<_>>(),
+        [
+            "legal",
+            "the piece covers another player's start cell",
+            "the first piece must cover your start cell",
+            off,
+            off,
+            shape,
+            shape,
+            shape,
+            hint,
+            hint,
+            "that piece is already on the board",
+            "the piece overlaps another piece",
+            "the piece shares an edge with your own coral",
+            "legal",
+        ]
+    );
+}
+
+#[test]
+fn returning_a_badly_built_move_passes_and_points_at_the_line() {
+    let decision = first_decision(
+        "def decide(state):\n    cells = [(6, 6)]\n    return make_move(state, cells)\n",
+    );
+    assert_eq!(decision.mv, Move::Pass);
+    let error = decision.error.expect("not on the start cell");
+    assert_eq!(error.line, Some(3));
+    assert!(
+        error.message.contains("must cover your start cell"),
+        "{error}"
+    );
+
+    let too_late = first_decision(
+        "def decide(state):\n    x, y = growth_cells(state, 1)[0]\n    \
+         return make_move(state, [(x, y)], 1)\n",
+    );
+    assert_eq!(too_late.mv, Move::Pass);
+    assert_eq!(too_late.error.unwrap().kind, ScriptErrorKind::InvalidMove);
+}

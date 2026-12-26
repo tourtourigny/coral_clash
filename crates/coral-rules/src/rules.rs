@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::fmt;
 
 use crate::board::{Board, Cell, PLAYERS, PlayerId, RulesConfig};
-use crate::piece::Piece;
+use crate::piece::{Piece, normalise};
 
 /// Laying one piece: which piece, which of its orientations, and where the orientation's (0, 0)
 /// goes.
@@ -46,7 +46,7 @@ impl fmt::Display for MoveError {
             MoveError::NotPlaying => "that seat is not playing in this game",
             MoveError::UnknownPiece => "there is no such piece or orientation",
             MoveError::PieceAlreadyPlaced => "that piece is already on the board",
-            MoveError::OffBoard => "the piece goes off the board",
+            MoveError::OffBoard => "the piece goes off the reef or onto a rock",
             MoveError::Occupied => "the piece overlaps another piece",
             MoveError::StartCellReserved => "the piece covers another player's start cell",
             MoveError::MustCoverStart => "the first piece must cover your start cell",
@@ -155,6 +155,23 @@ impl Rules {
                 .iter()
                 .map(move |&(dx, dy)| Cell::new(placement.x + dx, placement.y + dy)),
         )
+    }
+
+    /// The placement that covers exactly `cells`, in any order, or `None` when they are not the
+    /// shape of a piece. The placement may be illegal: see [`Rules::check`].
+    pub fn placement_covering(&self, cells: &[Cell]) -> Option<Placement> {
+        let x = cells.iter().map(|c| c.x).min()?;
+        let y = cells.iter().map(|c| c.y).min()?;
+        let shape = normalise(cells.iter().map(|c| (c.x, c.y)).collect());
+        self.pieces.iter().enumerate().find_map(|(piece, p)| {
+            let orientation = p.orientations.iter().position(|o| *o == shape)?;
+            Some(Placement {
+                piece: piece as u8,
+                orientation: orientation as u8,
+                x,
+                y,
+            })
+        })
     }
 
     /// Checks a placement for `player` against the board, without applying it.

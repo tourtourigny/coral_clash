@@ -1,7 +1,7 @@
 //! Runs Coral Clash bots written in Python in the Monty sandbox.
 //!
 //! A bot is a Python file that may set `NAME` and `COLOR` and must define `decide(state)`, which
-//! returns one of `legal_moves(state)` or `PASS`. The game functions (`board`, `legal_moves`,
+//! returns one of `legal_moves(state)`, a move built with `make_move(state, cells)`, or `PASS`. The game functions (`board`, `legal_moves`,
 //! `scores`, `apply`, `growth_cells`, `placeable_pieces`, `distances`, `territory`) run in the Rust engine, so bots can look ahead cheaply:
 //! every state they create lives on the host for the duration of the decision.
 
@@ -11,7 +11,7 @@ mod values;
 use std::fmt;
 use std::time::Duration;
 
-use coral_rules::{GameState, Move, PLAYERS, Placement, PlayerId, Rules};
+use coral_rules::{Cell, GameState, Move, MoveError, PLAYERS, Placement, PlayerId, Rules};
 
 use monty::{MontyRun, RunProgress};
 use monty_types::{
@@ -42,11 +42,12 @@ except NameError:
 (__name, __color)
 ";
 const SCRIPT_NAME: &str = "bot.py";
-const HOST_FUNCTIONS: [&str; 9] = [
+const HOST_FUNCTIONS: [&str; 10] = [
     "_layout",
     "_playout",
     "_board",
     "_legal_moves",
+    "_make_move",
     "_scores",
     "_apply",
     "_growth",
@@ -536,6 +537,13 @@ impl<'a> Host<'a> {
                 Some(seat) => values::moves(rules, &rules.legal_moves_for(state, seat)).into(),
                 None => error(ExcType::ValueError, "player must be 0, 1, 2 or 3"),
             },
+            "_make_move" => match seat {
+                Some(seat) => match build_move(rules, state, seat, args.arg(2)) {
+                    Ok(placement) => values::a_move(rules, placement).into(),
+                    Err(message) => error(ExcType::ValueError, &message),
+                },
+                None => error(ExcType::ValueError, "player must be 0, 1, 2 or 3"),
+            },
             "_placeable" => match seat {
                 Some(seat) => MontyObject::list(
                     rules
@@ -590,9 +598,47 @@ fn error(kind: ExcType, message: &str) -> ExtFunctionResult {
     ExtFunctionResult::Error(MontyException::new(kind, Some(message.to_string())))
 }
 
+/// The legal placement of `seat` that covers exactly the listed cells, or why there is none.
+fn build_move(
+    rules: &Rules,
+    state: &GameState,
+    seat: PlayerId,
+    cells: Option<ObjectRef<'_>>,
+) -> Result<Placement, String> {
+    const HINT: &str = "cells must be a list of (x, y) pairs, like [(2, 2), (3, 2)]";
+    let coordinate = |value: &ObjectRef<'_>| value.as_int().ok_or(HINT);
+    let cells = cells
+        .and_then(|cells| cells.items())
+        .ok_or(HINT)?
+        .iter()
+        .map(|cell| {
+            let pair = cell.items().filter(|p| p.len() == 2).ok_or(HINT)?;
+            Ok((coordinate(&pair[0])?, coordinate(&pair[1])?))
+        })
+        .collect::<Result<Vec<_>, &str>>()?;
+    let cells = cells
+        .into_iter()
+        .map(|(x, y)| {
+            let on_grid = |v: i64| (0..rules.board.width as i64).contains(&v);
+            (on_grid(x) && on_grid(y))
+                .then(|| Cell::new(x as i8, y as i8))
+                .ok_or(MoveError::OffBoard)
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let placement = rules
+        .placement_covering(&cells)
+        .ok_or("these cells are not the shape of one of the pieces")?;
+    rules
+        .check(state, seat, placement)
+        .map_err(|e| e.to_string())?;
+    Ok(placement)
+}
+
 /// Reads `(piece name, orientation, x, y)`, or `None` for a pass.
 fn parse_move(rules: &Rules, value: ObjectRef<'_>) -> Result<Move, ScriptError> {
-    const HINT: &str = "decide() must return a move from legal_moves(state), or PASS";
+    const HINT: &str =
+        "decide() must return a move from legal_moves(state) or make_move(state, cells), or PASS";
     if value.type_name() == "NoneType" {
         return Ok(Move::Pass);
     }
