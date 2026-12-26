@@ -4,6 +4,14 @@ use coral_rules::{Move, PlayerId};
 use crate::replay::{Replay, SidePanel, format_time};
 use crate::scene::color_of;
 
+const CARD_WIDTH: f32 = 250.0;
+const MARGIN: f32 = 14.0;
+/// What two players' cards side by side need, with a gap between them.
+pub const CARDS_WIDTH: f32 = 2.0 * (CARD_WIDTH + MARGIN) + 12.0;
+/// What the top bar needs between the two top cards.
+const TOP_BAR_WIDTH: f32 = 280.0;
+/// Where the top cards start when the top bar is above them instead.
+const BELOW_TOP_BAR: f32 = 78.0;
 const MINI_CELL: f32 = 9.0;
 const PANEL: Color = Color::srgba(0.02, 0.09, 0.16, 0.78);
 
@@ -63,11 +71,11 @@ pub fn spawn_hud(mut commands: Commands) {
         commands.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: if top { px(14) } else { Val::Auto },
-                bottom: if top { Val::Auto } else { px(14) },
-                left: if left { px(14) } else { Val::Auto },
-                right: if left { Val::Auto } else { px(14) },
-                width: px(250),
+                top: if top { px(MARGIN) } else { Val::Auto },
+                bottom: if top { Val::Auto } else { px(MARGIN) },
+                left: if left { px(MARGIN) } else { Val::Auto },
+                right: if left { Val::Auto } else { px(MARGIN) },
+                width: px(CARD_WIDTH),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(6),
                 padding: UiRect::all(px(10)),
@@ -132,16 +140,25 @@ pub fn spawn_hud(mut commands: Commands) {
 }
 
 /// Keeps the HUD clear of the side panel: the right-hand seat panels move left of it and the
-/// centred strips centre in the space that is left.
+/// centred strips centre in the space that is left. When that space gets tight, the top cards
+/// move below the top bar.
 pub fn make_room(
     panel: Res<SidePanel>,
+    cameras: Query<&Camera, With<IsDefaultUiCamera>>,
     mut seats: Query<(&SeatPanel, &mut Node), Without<Strip>>,
     mut strips: Query<&mut Node, With<Strip>>,
 ) {
     let right = px(panel.width);
+    let view = cameras.iter().find_map(Camera::logical_target_size);
+    let tight = panel.width > 0.0
+        && view.is_some_and(|view| view.x - panel.width < CARDS_WIDTH + TOP_BAR_WIDTH);
+    let top = px(if tight { BELOW_TOP_BAR } else { MARGIN });
     for (seat, mut node) in &mut seats {
+        if matches!(seat.0.index(), 0 | 1) && node.top != top {
+            node.top = top;
+        }
         if matches!(seat.0.index(), 1 | 2) {
-            let wanted = px(panel.width + 14.0);
+            let wanted = px(panel.width + MARGIN);
             if node.right != wanted {
                 node.right = wanted;
             }

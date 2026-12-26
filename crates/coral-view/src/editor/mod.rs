@@ -6,6 +6,7 @@ mod code_view;
 mod console;
 mod help;
 mod paste;
+mod resize;
 mod scroll;
 mod team;
 
@@ -24,11 +25,9 @@ use crate::online::Online;
 use crate::replay::{Replay, SidePanel, ViewInput, tournament_replay};
 use crate::scene::color_of;
 pub use paste::PastedText;
+use resize::PanelWidth;
 use team::{InputField, InputValues, TeamState};
 pub use team::{InputField as TeamField, TeamCopy};
-
-/// Width of the open editor panel, in logical pixels.
-pub const PANEL_WIDTH: f32 = 600.0;
 
 const BACKGROUND: Color = Color::srgba(0.02, 0.07, 0.13, 0.96);
 const CODE_BACKGROUND: Color = Color::srgb(0.01, 0.04, 0.08);
@@ -304,6 +303,7 @@ impl Plugin for BotEditorPlugin {
     fn build(&self, app: &mut App) {
         paste::plugin(app);
         console::plugin(app);
+        resize::plugin(app);
         if !app.world().contains_resource::<BotLibrary>() {
             app.insert_resource(BotLibrary::new(
                 Vec::new(),
@@ -425,7 +425,12 @@ fn button(action: Action, text: impl Into<String>, color: Color) -> impl Bundle 
     )
 }
 
-fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<EditorState>) {
+fn spawn_editor(
+    mut commands: Commands,
+    library: Res<BotLibrary>,
+    state: Res<EditorState>,
+    width: Res<PanelWidth>,
+) {
     commands
         .spawn((
             Node {
@@ -455,7 +460,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
                 right: px(0),
                 top: px(0),
                 bottom: px(0),
-                width: px(PANEL_WIDTH),
+                width: px(width.shown),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(8),
                 padding: UiRect::all(px(12)),
@@ -467,6 +472,7 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
             Panel,
         ))
         .with_children(|panel| {
+            resize::spawn_handle(panel);
             panel
                 .spawn(Node {
                     justify_content: JustifyContent::SpaceBetween,
@@ -513,6 +519,8 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
             panel
                 .spawn(Node {
                     column_gap: px(6),
+                    row_gap: px(4),
+                    flex_wrap: FlexWrap::Wrap,
                     align_items: AlignItems::Center,
                     ..default()
                 })
@@ -579,6 +587,8 @@ fn spawn_editor(mut commands: Commands, library: Res<BotLibrary>, state: Res<Edi
             panel
                 .spawn(Node {
                     column_gap: px(6),
+                    row_gap: px(4),
+                    flex_wrap: FlexWrap::Wrap,
                     align_items: AlignItems::Center,
                     ..default()
                 })
@@ -1008,10 +1018,11 @@ fn route_input(
     mouse: Res<ButtonInput<MouseButton>>,
     mut focus: ResMut<InputFocus>,
     mut input: ResMut<ViewInput>,
+    size: Res<PanelWidth>,
     mut panel_width: ResMut<SidePanel>,
     windows: Query<&Window, With<PrimaryWindow>>,
 ) {
-    let width = if state.open { PANEL_WIDTH } else { 0.0 };
+    let width = if state.open { size.shown } else { 0.0 };
     if panel_width.width != width {
         panel_width.width = width;
     }
@@ -1026,7 +1037,7 @@ fn route_input(
     }
     let wanted = ViewInput {
         keyboard: focus.get().is_none(),
-        pointer: !over_panel,
+        pointer: !over_panel && !size.dragging(),
     };
     if input.keyboard != wanted.keyboard || input.pointer != wanted.pointer {
         *input = wanted;

@@ -5,12 +5,17 @@ mod common;
 
 use std::time::Duration;
 
+use bevy::input::ButtonState;
+use bevy::input::mouse::MouseButtonInput;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
 use bevy::text::{EditableText, TextEdit, TextReadWriteMode};
+use bevy::window::{
+    CursorMoved, PrimaryWindow, WindowCreated, WindowEvent, WindowResized, WindowResolution,
+};
 use common::{app, press, texts, type_code};
 use coral_script::TurnTime;
-use coral_view::{Replay, SidePanel, TeamField};
+use coral_view::{Replay, SidePanel, TeamField, ViewInput};
 
 #[test]
 fn a_typed_bot_plays_the_next_match() {
@@ -340,4 +345,129 @@ fn each_players_card_shows_the_last_and_the_slowest_turn_so_far() {
     shown_at(1, "time 1.50 s   slowest 1.50 s");
     shown_at(5, "time 20 ms   slowest 1.50 s");
     shown_at(9, "time 20 ms   slowest 1.50 s");
+}
+
+fn open_editor_in_window(width: u32) -> App {
+    let mut app = app();
+    let window = app
+        .world_mut()
+        .spawn((
+            Window {
+                resolution: WindowResolution::new(width, 900),
+                ..default()
+            },
+            PrimaryWindow,
+        ))
+        .id();
+    app.world_mut().write_message(WindowCreated { window });
+    press(&mut app, "Bot editor (E)");
+    app.update();
+    app
+}
+
+fn panel_width(app: &App) -> f32 {
+    app.world().resource::<SidePanel>().width
+}
+
+fn move_mouse(app: &mut App, x: f32) {
+    let world = app.world_mut();
+    let mut windows = world.query::<(Entity, &mut Window)>();
+    let (window, mut shown) = windows.single_mut(world).unwrap();
+    let position = Vec2::new(x, 430.0);
+    shown.set_cursor_position(Some(position));
+    world.write_message(WindowEvent::CursorMoved(CursorMoved {
+        window,
+        position,
+        delta: None,
+    }));
+    app.update();
+    app.update();
+}
+
+fn mouse_button(app: &mut App, state: ButtonState) {
+    let world = app.world_mut();
+    let mut windows = world.query_filtered::<Entity, With<Window>>();
+    let window = windows.single(world).unwrap();
+    world.write_message(WindowEvent::MouseButtonInput(MouseButtonInput {
+        button: MouseButton::Left,
+        state,
+        window,
+    }));
+    app.update();
+}
+
+/// Points at the panel's left edge and returns where that is.
+fn point_at_edge(app: &mut App) -> f32 {
+    let world = app.world_mut();
+    let window = world.query::<&Window>().single(world).unwrap().width();
+    let edge = window - panel_width(app) + 5.0;
+    move_mouse(app, edge);
+    edge
+}
+
+/// Drags the panel's edge by `x` pixels with the mouse and returns the new width. The reef must
+/// not turn meanwhile, even with the mouse over it.
+fn drag_edge(app: &mut App, x: f32) -> f32 {
+    let edge = point_at_edge(app);
+    mouse_button(app, ButtonState::Pressed);
+    move_mouse(app, edge + x / 2.0);
+    move_mouse(app, edge + x);
+    assert!(!app.world().resource::<ViewInput>().pointer);
+    mouse_button(app, ButtonState::Released);
+    panel_width(app)
+}
+
+#[test]
+fn dragging_the_edge_resizes_the_panel_and_leaves_room_for_the_cards() {
+    let mut app = open_editor_in_window(1500);
+    assert_eq!(drag_edge(&mut app, -100.0), 700.0);
+    assert_eq!(drag_edge(&mut app, 50.0), 650.0);
+    assert_eq!(drag_edge(&mut app, 1000.0), 420.0);
+    assert_eq!(drag_edge(&mut app, -30.0), 450.0);
+    assert_eq!(drag_edge(&mut app, -2000.0), 960.0);
+}
+
+#[test]
+fn the_panel_keeps_its_width_when_closed_and_when_the_window_shrinks_for_a_while() {
+    let mut app = open_editor_in_window(1500);
+    drag_edge(&mut app, -200.0);
+    press(&mut app, "Close (E)");
+    assert_eq!(app.world().resource::<SidePanel>().width, 0.0);
+    press(&mut app, "Bot editor (E)");
+    assert_eq!(app.world().resource::<SidePanel>().width, 800.0);
+
+    let mut width_in = |window: f32| {
+        let world = app.world_mut();
+        let mut windows = world.query::<&mut Window>();
+        let mut shown = windows.single_mut(world).unwrap();
+        shown.resolution.set(window, 900.0);
+        let entity = world
+            .query_filtered::<Entity, With<Window>>()
+            .single(world)
+            .unwrap();
+        world.write_message(WindowResized {
+            window: entity,
+            width: window,
+            height: 900.0,
+        });
+        app.update();
+        app.update();
+        app.world().resource::<SidePanel>().width
+    };
+    assert_eq!(width_in(1240.0), 700.0);
+    assert_eq!(width_in(1000.0), 600.0);
+    assert_eq!(width_in(1500.0), 800.0);
+}
+
+#[test]
+fn double_clicking_the_edge_restores_the_usual_width() {
+    let mut app = open_editor_in_window(1500);
+    assert_eq!(drag_edge(&mut app, -100.0), 700.0);
+    assert_eq!(drag_edge(&mut app, -100.0), 800.0, "two quick drags");
+    for expected in [800.0, 600.0] {
+        point_at_edge(&mut app);
+        mouse_button(&mut app, ButtonState::Pressed);
+        mouse_button(&mut app, ButtonState::Released);
+        assert_eq!(panel_width(&app), expected);
+    }
 }

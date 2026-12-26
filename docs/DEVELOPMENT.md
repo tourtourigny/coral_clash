@@ -140,7 +140,8 @@ the four bots on the reef. Bots with edits are marked `*`, and **Revert edits** 
 the original code. Messages, errors and what the bots print are shown in the Console under the editor: a bot that fails to compile stops the match,
 and turns that raise an error count as passes. `Tab` indents, a new line keeps the indentation
 (one level more after a `:`), and clicking the reef leaves the editor so the replay keys work
-again. `--editor` starts with the editor open.
+again. Drag the panel's left edge to resize it and double-click that edge to go back to 600 pixels; it stays
+that wide until you quit. `--editor` starts with the editor open.
 
 Edits to example bots live in memory until you quit. To keep bots, join a team.
 
