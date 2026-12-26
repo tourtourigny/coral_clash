@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use bevy::prelude::*;
 use coral_rules::{GameState, Move, PLAYERS, PlayerId, Rules};
@@ -125,6 +126,17 @@ impl Replay {
         self.cursor.checked_sub(1).map(|i| &self.turns[i])
     }
 
+    /// How long the bot of `seat` took on its last turn shown, and on its slowest one so far.
+    /// `None` until it has been asked for a move.
+    pub fn turn_times(&self, seat: PlayerId) -> Option<(Duration, Duration)> {
+        let times = self.turns[..self.cursor]
+            .iter()
+            .filter(|turn| turn.seat == seat)
+            .filter_map(|turn| turn.decision.time)
+            .map(|time| time.total());
+        Some((times.clone().next_back()?, times.max()?))
+    }
+
     pub fn at_end(&self) -> bool {
         self.cursor == self.turns.len()
     }
@@ -173,6 +185,15 @@ impl Replay {
         let mut order = PlayerId::ALL.to_vec();
         order.sort_by(|a, b| scores[b.index()].cmp(&scores[a.index()]));
         order
+    }
+}
+
+/// A turn's time as players read it: `<1 ms`, `45 ms` or `1.25 s`.
+pub fn format_time(time: Duration) -> String {
+    match time.as_millis() {
+        0 => "<1 ms".into(),
+        ms @ 1..100 => format!("{ms} ms"),
+        _ => format!("{:.2} s", time.as_secs_f64()),
     }
 }
 

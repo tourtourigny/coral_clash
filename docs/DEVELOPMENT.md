@@ -122,7 +122,7 @@ Missing bots default to the Drifter, Brute, Pearl Diver and a second Brute. Game
 garden; `--garden-xl` plays the 14-wide garden, `--garden` the 13-wide one and `--plain` the 12-wide
 reef without rocks or pearls. The game is played first, then
 shown turn by turn: coral grows out of the reef in each bot's colour, and the last move glows. Each
-player's corner shows their name, score and the pieces they still hold, framed while it is their
+player's corner shows their name, score, last and slowest turn times and the pieces they still hold, framed while it is their
 turn. At the end a ranking appears; in tournament mode it also shows the averages over every
 seating and how the example game compares.
 

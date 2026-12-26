@@ -7,11 +7,13 @@ use bevy::clipboard::Clipboard;
 use bevy::prelude::*;
 use bevy::text::{EditableText, TextEdit, TextReadWriteMode};
 use bevy::ui_widgets::TextInput;
+use coral_script::ScriptLimits;
 
 use super::{
     Action, CODE_BACKGROUND, DIM, ERROR, EditorState, SEAT_LETTERS, Status, button, label, scroll,
 };
 use crate::Replay;
+use crate::replay::format_time;
 
 const BORDER: Color = Color::srgb(0.3, 0.62, 0.68);
 const OUTPUT: Color = Color::srgb(0.88, 0.94, 0.97);
@@ -87,7 +89,7 @@ pub(super) fn spawn_console(panel: &mut ChildSpawnerCommands) {
 }
 
 /// What the console says about the turn on the reef: the bot that played it, everything it
-/// printed and its error.
+/// printed, its error and how long it took.
 pub(super) fn turn_report(
     turn: Option<(&str, usize, &coral_script::Turn)>,
     at: usize,
@@ -102,6 +104,15 @@ pub(super) fn turn_report(
         "Turn {at} of {of} - {name} (player {}):",
         SEAT_LETTERS[seat]
     );
+    match turn.decision.time {
+        Some(time) => report.push_str(&format!(
+            "\nTime: {} of {} s, plus {} in game functions",
+            format_time(time.bot),
+            ScriptLimits::default().max_duration.as_secs_f64(),
+            format_time(time.game)
+        )),
+        None => report.push_str("\nNo legal move: the bot was not asked"),
+    }
     let printed = turn.decision.output.trim_end();
     if printed.is_empty() {
         report.push_str("\n(printed nothing)");

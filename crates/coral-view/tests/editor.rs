@@ -3,10 +3,13 @@
 
 mod common;
 
+use std::time::Duration;
+
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
 use bevy::text::{EditableText, TextEdit, TextReadWriteMode};
 use common::{app, press, texts, type_code};
+use coral_script::TurnTime;
 use coral_view::{Replay, SidePanel, TeamField};
 
 #[test]
@@ -297,9 +300,44 @@ fn the_console_shows_everything_the_bot_printed_on_the_turn_shown() {
             .is_some_and(|l| l.starts_with("Turn 1 of ") && l.ends_with("(player N):")),
         "{console}"
     );
+    assert!(
+        lines
+            .next()
+            .is_some_and(|l| l.starts_with("Time: ") && l.contains(" of 2 s, plus ")),
+        "{console}"
+    );
     assert_eq!(lines.next(), Some("turn 0"), "{console}");
     assert!(
         lines.next().is_some_and(|l| l.starts_with("moves ")),
         "{console}"
     );
+}
+
+#[test]
+fn each_players_card_shows_the_last_and_the_slowest_turn_so_far() {
+    let mut app = app();
+    let times = [Some(1500), Some(20), None];
+    {
+        let mut replay = app.world_mut().resource_mut::<Replay>();
+        replay.playing = false;
+        let first = replay.turns[0].seat;
+        let turns = replay.turns.iter_mut().filter(|t| t.seat == first);
+        for (turn, ms) in turns.zip(times) {
+            turn.decision.time = ms.map(|ms| TurnTime {
+                bot: Duration::from_millis(ms / 2),
+                game: Duration::from_millis(ms / 2),
+            });
+        }
+    }
+    let mut shown_at = |cursor: usize, expected: &str| {
+        app.world_mut().resource_mut::<Replay>().cursor = cursor;
+        app.update();
+        app.update();
+        let shown = texts(&mut app);
+        assert!(shown.iter().any(|t| t == expected), "{cursor}: {shown:?}");
+    };
+    shown_at(0, "time -   slowest -");
+    shown_at(1, "time 1.50 s   slowest 1.50 s");
+    shown_at(5, "time 20 ms   slowest 1.50 s");
+    shown_at(9, "time 20 ms   slowest 1.50 s");
 }

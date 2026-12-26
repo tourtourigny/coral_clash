@@ -131,7 +131,17 @@ pub(super) const PAGES: &[Block] = &[
          print(\"turn\", state.turn_number, \"moves:\", len(moves), \"best:\", best)\n    \
          return random.choice([m for m in moves if m.points == best])",
     ),
-    Output("Turn 1 of 48 - Reef Raider (player N):\nturn 0 moves: 45 best: 5"),
+    Output(
+        "Turn 1 of 48 - Reef Raider (player N):\nTime: 2 ms of 2 s, plus 1 ms in game functions\n\
+         turn 0 moves: 45 best: 5",
+    ),
+    Paragraph(
+        "The Time line gives the time your own code took, out of the 2 seconds allowed, then the \
+         time spent in the game functions (apply, playout...), which doesn't count towards that \
+         limit. Each player's corner shows the total time of their last turn and of their slowest \
+         one. These times change a little from game to game and from computer to computer, so \
+         leave some margin.",
+    ),
     Paragraph(
         "(The number of turns depends on the game.) When your code has a mistake, the Console \
          turns red and tells you the line:",
@@ -318,7 +328,8 @@ pub(super) const PAGES: &[Block] = &[
     Item("PASS", "", "Return it to skip your turn. Rarely useful."),
     Heading("Limits"),
     Paragraph(
-        "Each turn may take up to 2 seconds. Bots can't use files, the internet or the clock. \
+        "Your bot's code has up to 2 seconds per turn. Bots can't use files, the internet or the \
+         clock: the functions in time always give 0. \
          You can't call the game functions (apply, playout...) inside the key= of max or \
          sorted: use a for loop, like in the examples. \
          random gives the same numbers when a game is replayed. A bot that crashes or returns \

@@ -141,7 +141,17 @@ pub(super) const PAGES: &[Block] = &[
          print(\"turn\", state.turn_number, \"moves:\", len(moves), \"best:\", best)\n    \
          return random.choice([m for m in moves if m.points == best])",
     ),
-    Output("Turn 1 of 48 - Reef Raider (player N):\nturn 0 moves: 45 best: 5"),
+    Output(
+        "Turn 1 of 48 - Reef Raider (player N):\nTime: 2 ms of 2 s, plus 1 ms in game functions\n\
+         turn 0 moves: 45 best: 5",
+    ),
+    Paragraph(
+        "La ligne Time donne le temps pris par ton code, sur les 2 secondes permises, puis le \
+         temps passé dans les fonctions du jeu (apply, playout...), qui ne compte pas dans cette \
+         limite. Le coin de chaque joueur montre le temps total de son dernier tour et de son \
+         tour le plus lent. Ces temps changent un peu à chaque partie et d'un ordinateur à \
+         l'autre : garde une marge.",
+    ),
     Paragraph(
         "(Le nombre de tours dépend de la partie.) Quand ton code contient une erreur, la \
          Console devient rouge et te donne la ligne :",
@@ -336,10 +346,10 @@ pub(super) const PAGES: &[Block] = &[
     ),
     Heading("Les limites"),
     Paragraph(
-        "Chaque tour peut durer au plus 2 secondes. Tu ne peux pas appeler les fonctions du \
+        "Le code de ton bot a au plus 2 secondes par tour. Tu ne peux pas appeler les fonctions du \
          jeu (apply, playout...) dans le key= de max ou de sorted : utilise une boucle for, \
          comme dans les exemples. Les bots ne peuvent pas utiliser de \
-         fichiers, Internet ni l'horloge. random donne les mêmes nombres quand une partie est \
-         rejouée. Un bot qui plante ou qui renvoie autre chose qu'un coup permis passe son tour.",
+         fichiers, Internet ni l'horloge : les fonctions de time donnent toujours 0. \
+         random donne les mêmes nombres quand une partie est rejouée. Un bot qui plante ou qui renvoie autre chose qu'un coup permis passe son tour.",
     ),
 ];

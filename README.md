@@ -188,8 +188,14 @@ def decide(state):
 
 ```text
 Turn 1 of 48 - Reef Raider (player N):
+Time: 2 ms of 2 s, plus 1 ms in game functions
 turn 0 moves: 45 best: 5
 ```
+
+La ligne `Time` donne le temps pris par ton code, sur les 2 secondes permises, puis le temps passé dans
+les fonctions du jeu (`apply`, `playout`...), qui ne compte pas dans cette limite. Le coin de chaque
+joueur montre le temps total de son dernier tour et de son tour le plus lent. Ces temps changent un
+peu à chaque partie et d'un ordinateur à l'autre : garde une marge.
 
 Quand ton code contient une erreur, la Console devient rouge et te donne la ligne :
 
@@ -296,10 +302,11 @@ tour : toi.
 
 ## Les limites
 
-- Chaque tour peut durer au plus 2 secondes.
+- Le code de ton bot a au plus 2 secondes par tour. La Console montre le temps utilisé.
 - Tu ne peux pas appeler les fonctions du jeu (`apply`, `playout`...) dans le `key=` de `max` ou
   de `sorted` : utilise une boucle `for`, comme dans les exemples.
-- Les bots ne peuvent pas utiliser de fichiers, Internet ni l'horloge.
+- Les bots ne peuvent pas utiliser de fichiers, Internet ni l'horloge : les fonctions de `time`
+  donnent toujours 0.
 - Un bot qui plante ou qui renvoie autre chose qu'un coup permis passe son tour.
 
 ## Travailler en équipe
@@ -507,8 +514,14 @@ def decide(state):
 
 ```text
 Turn 1 of 48 - Reef Raider (player N):
+Time: 2 ms of 2 s, plus 1 ms in game functions
 turn 0 moves: 45 best: 5
 ```
+
+The `Time` line gives the time your own code took, out of the 2 seconds allowed, then the time spent
+in the game functions (`apply`, `playout`...), which doesn't count towards that limit. Each player's
+corner shows the total time of their last turn and of their slowest one. These times change a little
+from game to game and from computer to computer, so leave some margin.
 
 When your code has a mistake, the Console turns red and tells you the line:
 
@@ -610,10 +623,10 @@ and Pearl Diver are already in the editor's bot list: they are the bots your tea
 
 ## Limits
 
-- Each turn may take up to 2 seconds.
+- Your bot's code has up to 2 seconds per turn. The Console shows the time it used.
 - You can't call the game functions (`apply`, `playout`...) inside the `key=` of `max` or
   `sorted`: use a `for` loop, like in the examples.
-- Bots can't use files, the internet or the clock.
+- Bots can't use files, the internet or the clock: the functions in `time` always give 0.
 - A bot that crashes or returns something that is not a legal move passes that turn.
 
 ## Working as a team

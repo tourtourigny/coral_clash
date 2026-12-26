@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use coral_rules::{Move, PLAYERS, PlayerId, Rules, RulesConfig};
 use coral_script::{
-    BotScript, Decision, SEAT_COLORS, ScriptErrorKind, ScriptLimits, Seat, play_game, seats_for,
+    BotScript, Decision, SEAT_COLORS, ScriptErrorKind, ScriptLimits, Seat, Turn, play_game,
+    seats_for,
 };
 
 const STARTER: &str = coral_script::NEW_BOT;
@@ -210,6 +211,8 @@ fn runaway_bots_are_stopped() {
     let decision = spinner.decide(&rules, &rules.initial_state(), PlayerId(0), &plain_seats());
     assert_eq!(decision.mv, Move::Pass);
     assert_eq!(decision.error.unwrap().kind, ScriptErrorKind::Runtime);
+    let time = decision.time.expect("a stopped bot is timed too");
+    assert!(time.bot >= Duration::from_millis(45), "{time:?}");
 }
 
 #[test]
@@ -228,11 +231,33 @@ fn bots_play_whole_games_without_errors_and_replay_identically() {
     assert!(state.is_over());
     let scores = rules.scores(&state);
     assert!(scores[0] > scores[1] && scores[2] > scores[3], "{scores:?}");
+    let (state_again, turns_again) = play();
+    let without_times = |turns: Vec<Turn>| {
+        turns
+            .into_iter()
+            .map(|t| (t.seat, t.decision.mv, t.decision.output, t.decision.error))
+            .collect::<Vec<_>>()
+    };
     assert_eq!(
-        play(),
-        (state, turns),
+        (state_again, without_times(turns_again)),
+        (state, without_times(turns)),
         "same bots and seeds give the same game"
     );
+}
+
+#[test]
+fn turn_time_separates_the_bots_code_from_the_game_functions() {
+    let looping = first_decision(
+        "def decide(state):\n    x = 0\n    for i in range(300000):\n        x += i\n    return PASS\n",
+    );
+    let time = looping.time.expect("the bot was asked");
+    assert!(time.bot > time.game * 10, "{time:?}");
+
+    let playing_out = first_decision(
+        "def decide(state):\n    for i in range(200):\n        playout(state)\n    return PASS\n",
+    );
+    let time = playing_out.time.expect("the bot was asked");
+    assert!(time.game > time.bot, "{time:?}");
 }
 
 #[test]

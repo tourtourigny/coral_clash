@@ -9,6 +9,7 @@ description = "Runs Coral Clash bots written in Python in the Monty sandbox"
 coral-rules = { path = "../coral-rules" }
 monty = "=1.2.0"
 monty-types = "=1.2.0"
+web-time = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
